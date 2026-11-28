@@ -318,7 +318,8 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-11-29-record-v1.1 (맨 위에 마지막 백업 시각 항상 표시)</div>
+<div class="version-banner">버전 v2026-11-29-safety-v1.2 (맨 위에 마지막 백업 시각 항상 표시)</div>
+<div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
   <span id="backup-reminder-text"></span>
@@ -1290,6 +1291,7 @@ function openEditConfirm(id) {
 $('c-cancel').addEventListener('click', () => { $('overlay').classList.remove('show'); editingId = null; });
 
 $('c-save').addEventListener('click', async () => {
+  if (!requireHarvestWritable()) return;
   const date = $('c-date').value;
   const amount = parseFloat($('c-amount').value);
   const zone = $('c-zone').value;
@@ -1313,6 +1315,7 @@ $('c-save').addEventListener('click', async () => {
   render();
   const ok = await saveEntries();
   btn.disabled = false;
+  btn.textContent = isNew ? '장부에 기록' : '수정 저장';
 
   if (ok) {
     $('overlay').classList.remove('show'); editingId = null;
@@ -1338,6 +1341,7 @@ async function saveBackupMeta() {
   try { await window.storage.set(BACKUP_META_KEY, JSON.stringify(backupMeta), true); } catch (e) {}
 }
 function performBackupDownload() {
+  if (!requireHarvestWritable()) return;
   const payload = buildBackupPayload();
   const jsonText = JSON.stringify(payload, null, 2);
   const filename = `농장수확량기록지_백업_${fmtDate(new Date())}.json`;
@@ -1436,6 +1440,7 @@ $('gdrive-disconnect-btn').addEventListener('click', disconnectGoogleDrive);
 $('logout-btn').addEventListener('click', signOutOfApp);
 // ---------- 앱을 열 때마다 확인해서, 마지막 드라이브 백업이 하루 넘었으면 조용히 자동으로 올림 ----------
 async function autoBackupToDriveIfDue() {
+  if (!harvestWriteGuard.canWrite() || harvestRestoreBusy) return;
   try {
     if (localStorage.getItem(GDRIVE_CONNECTED_KEY) !== '1') return;
     if (!entries || entries.length === 0) return;
@@ -1501,7 +1506,7 @@ $('restore-file-input').addEventListener('change', async (e) => {
   try {
     const text = await file.text();
     const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.entries)) throw new Error('형식 오류');
+    if (!parsed || typeof parsed !== 'object' || !harvestWriteGuard.valid(parsed.entries)) throw new Error('형식 오류');
     pendingRestoreData = parsed;
     const entryCount = parsed.entries.length;
     const savedAt = parsed.savedAt ? new Date(parsed.savedAt) : null;
@@ -1520,56 +1525,118 @@ $('restore-cancel-btn').addEventListener('click', () => {
   $('restore-confirm-box').style.display = 'none';
 });
 $('restore-confirm-btn').addEventListener('click', async () => {
-  if (!pendingRestoreData) return;
-  const btn = $('restore-confirm-btn');
+  if (!pendingRestoreData || !requireHarvestWritable()) return;
+  const parsed = pendingRestoreData;
+  if (!harvestWriteGuard.valid(parsed.entries) || (entries.length && !parsed.entries.length)) {
+    showToast('빈 파일 또는 잘못된 파일로 기존 기록을 덮어쓸 수 없어요.'); return;
+  }
+  const btn = $('restore-confirm-btn'), prev = entries;
+  const incomingIds = new Set(parsed.entries.map(e => e.id));
+  const removed = prev.filter(e => !incomingIds.has(e.id)).length;
+  if (!confirm(`현재 ${prev.length}건 → 복원 ${parsed.entries.length}건. 기존 기록 중 ${removed}건이 빠질 수 있어요. 현재 기록의 백업 파일을 먼저 저장한 후 복원할까요?`)) return;
+  try {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(buildBackupPayload(), null, 2)], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = '농장수확량기록지_복원전_백업_' + Date.now() + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch(e) { showToast('복원 전 백업 파일 생성 실패로 복원을 중단했어요.'); return; }
+  if (!confirm('복원 전 백업 파일이 다운로드 폴더에 저장됐는지 확인하셨나요? 확인한 경우에만 계속하세요.')) return;
+  harvestRestoreBusy = true;
   btn.disabled = true; btn.textContent = '복원 중...';
   try {
-    const parsed = pendingRestoreData;
-    entries = parsed.entries || [];
-    zoneList = (parsed.zones && parsed.zones.length) ? parsed.zones : zoneList;
-    regionList = (parsed.regions && parsed.regions.length) ? parsed.regions : regionList;
-    varietyList = (parsed.varieties && parsed.varieties.length) ? parsed.varieties : varietyList;
-    manualTroughs = (parsed.manualTroughs && typeof parsed.manualTroughs === 'object') ? parsed.manualTroughs : manualTroughs;
-    zonePlantCountsByYear = (parsed.zonePlantCountsByYear && typeof parsed.zonePlantCountsByYear === 'object') ? parsed.zonePlantCountsByYear : zonePlantCountsByYear;
-    await saveEntries();
-    await saveZones();
-    await saveManualTroughs();
-    await saveZonePlantCountsByYear();
-    render();
-    renderZoneSelects();
-    backupMeta.lastBackupAt = Date.now();
-    backupMeta.entriesAtLastBackup = entries.length;
-    await saveBackupMeta();
-    updateBackupReminder();
-    $('backup-status').textContent = '복원됐어요.';
-    showToast('✅ 백업 파일에서 복원됐어요.');
+    entries = parsed.entries;
+    if (!await saveEntries('restore')) {
+      entries = prev; render(); $('backup-status').textContent = '기록 복원을 완료하지 못했어요. 상단 경고를 확인해 주세요.'; return;
+    }
+    const results = [];
+    if (Array.isArray(parsed.zones) && parsed.zones.length && parsed.zones.every(z=>z&&typeof z.name==='string'&&typeof z.region==='string')) {
+      const next = {zones:parsed.zones,regions:Array.isArray(parsed.regions)&&parsed.regions.length&&parsed.regions.every(x=>x&&typeof x.name==='string')?parsed.regions:regionList,varieties:Array.isArray(parsed.varieties)&&parsed.varieties.length&&parsed.varieties.every(x=>typeof x==='string')?parsed.varieties:varietyList};
+      try { const v=JSON.stringify(next); const res=await window.storage.set(ZONE_CONFIG_KEY,v,true); if(!res||res.value!==v)throw Error('zone restore'); zoneList=next.zones;regionList=next.regions;varietyList=next.varieties;results.push(true); } catch(e){results.push(false);}
+    }
+    for (const [key, value, apply] of [[MANUAL_TROUGH_KEY,parsed.manualTroughs,v=>{manualTroughs=v;}],[ZONE_PLANTS_BY_YEAR_KEY,parsed.zonePlantCountsByYear,v=>{zonePlantCountsByYear=v;}]]) {
+      if (!value || typeof value!=='object' || Array.isArray(value)) continue;
+      try {const v=JSON.stringify(value);const res=await window.storage.set(key,v,true);if(!res||res.value!==v)throw Error('settings restore');apply(value);results.push(true);}catch(e){results.push(false);}
+    }
+    renderZoneSelects(); render(); updateBackupReminder();
+    $('backup-status').textContent = results.includes(false) ? '수확량 기록은 복원했지만 일부 설정 복원은 확인되지 않았어요. 다시 불러와 확인해 주세요.' : '수확량 기록 복원 완료.';
+    showToast($('backup-status').textContent);
   } catch (err) {
-    $('backup-status').textContent = '복원 중 오류가 발생했어요.';
+    $('backup-status').textContent = '복원 결과를 확인하지 못했어요. 다시 불러와 확인해 주세요.';
+  } finally {
+    harvestRestoreBusy = false;
+    pendingRestoreData = null;
+    $('restore-confirm-box').style.display = 'none';
+    btn.disabled = false; btn.textContent = '이 내용으로 복원';
   }
-  pendingRestoreData = null;
-  $('restore-confirm-box').style.display = 'none';
-  btn.disabled = false; btn.textContent = '이 내용으로 복원';
 });
 
 // ---------- 저장/삭제 ----------
+function createHarvestWriteGuard(storage,key,onState){
+  let snapshot=null,ready=false,busy=false,reason='기록을 불러오는 중이에요.';
+  const signal=()=>onState({ready,busy,reason});
+  const valid=rows=>Array.isArray(rows)&&rows.every(e=>e&&typeof e.id==='string'&&e.id.length>0&&typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&typeof e.amount==='number'&&Number.isFinite(e.amount)&&e.amount>=0&&typeof e.zone==='string'&&e.zone.length>0)&&new Set(rows.map(e=>e.id)).size===rows.length;
+  const decode=res=>{if(!res||typeof res.value!=='string')throw Error('서버 기록 없음');const rows=JSON.parse(res.value);if(!valid(rows))throw Error('기록 형식 오류');return rows;};
+  const stop=msg=>{ready=false;reason=msg;signal();};
+  async function load(){
+    if(busy)return {ok:false};
+    ready=false;reason='기록을 불러오는 중이에요.';signal();
+    try{const res=await storage.get(key,true);const rows=decode(res);snapshot=res.value;ready=true;reason='';signal();return {ok:true,rows};}
+    catch(e){stop('서버 기록을 확인하지 못했어요. 기존 데이터 보호를 위해 저장·수정·삭제·가져오기·복원을 차단했어요. 인터넷을 확인하고 다시 불러와 주세요.');return {ok:false};}
+  }
+  function canWrite(){return ready&&!busy;}
+  async function save(rows,mode='normal'){
+    if(!canWrite())return {ok:false,message:busy?'다른 저장 작업이 진행 중이에요.':reason};
+    if(!valid(rows))return {ok:false,message:'기록 형식 오류로 저장을 차단했어요.'};
+    const proposed=JSON.stringify(rows),before=JSON.parse(snapshot);
+    const oldIds=new Set(before.map(e=>e.id)),newIds=new Set(rows.map(e=>e.id));
+    const removed=[...oldIds].filter(id=>!newIds.has(id)).length,added=[...newIds].filter(id=>!oldIds.has(id)).length;
+    if((mode==='normal'&&removed>0)||(mode==='delete'&&(removed!==1||added!==0||rows.length!==before.length-1))||(!['normal','delete','restore'].includes(mode))||(mode==='restore'&&before.length>0&&rows.length===0))return {ok:false,message:'기존 기록이 예기치 않게 사라질 수 있어 저장을 차단했어요.'};
+    busy=true;signal();
+    try{
+      const current=await storage.get(key,true);decode(current);
+      if(current.value!==snapshot){stop('다른 기기에서 기록이 변경됐어요. 덮어쓰기를 막았으니 다시 불러와 주세요.');return {ok:false,message:reason};}
+      const result=await storage.set(key,proposed,true);
+      if(!result||result.value!==proposed){stop('서버의 저장 결과를 확인하지 못했어요. 중복 또는 덮어쓰기를 막기 위해 다시 불러와 주세요.');return {ok:false,message:reason};}
+      snapshot=proposed;return {ok:true};
+    }catch(e){stop('서버 연결 또는 저장 확인에 실패했어요. 기록 보호를 위해 다시 불러올 때까지 저장을 차단했어요.');return {ok:false,message:reason};}
+    finally{busy=false;signal();}
+  }
+  return {load,save,canWrite,valid,state:()=>({ready,busy,reason})};
+}
+const harvestWriteGuard = createHarvestWriteGuard(window.storage, STORAGE_KEY, state => {
+  $('harvest-safety-banner').style.display = state.ready ? 'none' : 'block';
+  $('harvest-safety-text').textContent = state.reason;
+  $('harvest-safety-retry').disabled = state.busy;
+});
+let harvestRestoreBusy = false;
+function requireHarvestWritable() {
+  if (harvestWriteGuard.canWrite() && !harvestRestoreBusy) return true;
+  const state = harvestWriteGuard.state();
+  showToast(state.busy || harvestRestoreBusy ? '다른 저장 작업이 진행 중이에요.' : state.reason);
+  return false;
+}
+$('harvest-safety-retry').addEventListener('click', () => {
+  if (harvestWriteGuard.state().busy || harvestRestoreBusy) return;
+  if (confirm('서버의 최신 기록을 다시 불러올까요? 아직 저장하지 않은 입력은 사라질 수 있어요.')) location.reload();
+});
 async function loadEntries() {
   $('status').textContent = '불러오는 중...';
-  try {
-    const res = await window.storage.get(STORAGE_KEY, true);
-    entries = res && res.value ? JSON.parse(res.value) : [];
-  } catch (e) { entries = []; }
+  const result = await harvestWriteGuard.load();
+  if (result.ok) entries = result.rows;
   render();
 }
-async function saveEntries() {
-  try { const res = await window.storage.set(STORAGE_KEY, JSON.stringify(entries), true); return !!res; }
-  catch (e) { return false; }
+async function saveEntries(mode = 'normal') {
+  const result = await harvestWriteGuard.save(entries, mode);
+  if (!result.ok) showToast(result.message);
+  return result.ok;
 }
 async function deleteEntry(id) {
+  if (!requireHarvestWritable()) return;
   const prev = entries;
   entries = entries.filter(e => e.id !== id);
   render();
-  const ok = await saveEntries();
-  if (!ok) { entries = prev; render(); showToast('❌ 삭제에 실패했어요. 다시 시도해 주세요.'); }
+  const ok = await saveEntries('delete');
+  if (!ok) { entries = prev; render(); showToast('❌ 삭제하지 못했어요. 상단 경고를 확인해 주세요.'); }
   else { showToast('🗑️ 삭제했어요.'); }
 }
 
@@ -1680,6 +1747,7 @@ $('excel-import-cancel').addEventListener('click', () => {
   $('excel-import-preview').style.display = 'none';
 });
 $('excel-import-confirm').addEventListener('click', async () => {
+  if (!requireHarvestWritable()) return;
   if (!pendingImportRows || !pendingImportRows.length) return;
   const zoneName = $('excel-import-zone').value;
   const z = getZone(zoneName);
@@ -2279,8 +2347,9 @@ function render() {
   const filterActive = search !== '' || zoneFilter !== '전체' || varietyFilter !== '전체';
 
   if (entries.length === 0) {
-    $('status').textContent = '';
-    container.innerHTML = '<div class="empty">아직 기록이 없어요.<br>위 기록창에 수확량을 말하거나 적어보세요.</div>';
+    const ready = harvestWriteGuard.state().ready;
+    $('status').textContent = ready ? '' : '서버 기록 미확인';
+    container.innerHTML = ready ? '<div class="empty">아직 기록이 없어요.<br>위 기록창에 수확량을 말하거나 적어보세요.</div>' : '<div class="empty">서버 기록을 확인하지 못했어요. 상단 안내에 따라 다시 불러와 주세요.</div>';
     return;
   }
   if (filtered.length === 0) {
