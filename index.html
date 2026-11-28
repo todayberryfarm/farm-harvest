@@ -318,7 +318,7 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-11-29-safety-v1.2 (맨 위에 마지막 백업 시각 항상 표시)</div>
+<div class="version-banner">버전 v2026-11-29-storage-v2.0 (독립 저장 · 검증용)</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -1571,39 +1571,38 @@ $('restore-confirm-btn').addEventListener('click', async () => {
 });
 
 // ---------- 저장/삭제 ----------
-function createHarvestWriteGuard(storage,key,onState){
-  let snapshot=null,ready=false,busy=false,reason='기록을 불러오는 중이에요.';
-  const signal=()=>onState({ready,busy,reason});
-  const valid=rows=>Array.isArray(rows)&&rows.every(e=>e&&typeof e.id==='string'&&e.id.length>0&&typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&typeof e.amount==='number'&&Number.isFinite(e.amount)&&e.amount>=0&&typeof e.zone==='string'&&e.zone.length>0)&&new Set(rows.map(e=>e.id)).size===rows.length;
-  const decode=res=>{if(!res||typeof res.value!=='string')throw Error('서버 기록 없음');const rows=JSON.parse(res.value);if(!valid(rows))throw Error('기록 형식 오류');return rows;};
-  const stop=msg=>{ready=false;reason=msg;signal();};
-  async function load(){
-    if(busy)return {ok:false};
-    ready=false;reason='기록을 불러오는 중이에요.';signal();
-    try{const res=await storage.get(key,true);const rows=decode(res);snapshot=res.value;ready=true;reason='';signal();return {ok:true,rows};}
-    catch(e){stop('서버 기록을 확인하지 못했어요. 기존 데이터 보호를 위해 저장·수정·삭제·가져오기·복원을 차단했어요. 인터넷을 확인하고 다시 불러와 주세요.');return {ok:false};}
-  }
-  function canWrite(){return ready&&!busy;}
-  async function save(rows,mode='normal'){
-    if(!canWrite())return {ok:false,message:busy?'다른 저장 작업이 진행 중이에요.':reason};
-    if(!valid(rows))return {ok:false,message:'기록 형식 오류로 저장을 차단했어요.'};
-    const proposed=JSON.stringify(rows),before=JSON.parse(snapshot);
-    const oldIds=new Set(before.map(e=>e.id)),newIds=new Set(rows.map(e=>e.id));
-    const removed=[...oldIds].filter(id=>!newIds.has(id)).length,added=[...newIds].filter(id=>!oldIds.has(id)).length;
-    if((mode==='normal'&&removed>0)||(mode==='delete'&&(removed!==1||added!==0||rows.length!==before.length-1))||(!['normal','delete','restore'].includes(mode))||(mode==='restore'&&before.length>0&&rows.length===0))return {ok:false,message:'기존 기록이 예기치 않게 사라질 수 있어 저장을 차단했어요.'};
-    busy=true;signal();
-    try{
-      const current=await storage.get(key,true);decode(current);
-      if(current.value!==snapshot){stop('다른 기기에서 기록이 변경됐어요. 덮어쓰기를 막았으니 다시 불러와 주세요.');return {ok:false,message:reason};}
-      const result=await storage.set(key,proposed,true);
-      if(!result||result.value!==proposed){stop('서버의 저장 결과를 확인하지 못했어요. 중복 또는 덮어쓰기를 막기 위해 다시 불러와 주세요.');return {ok:false,message:reason};}
-      snapshot=proposed;return {ok:true};
-    }catch(e){stop('서버 연결 또는 저장 확인에 실패했어요. 기록 보호를 위해 다시 불러올 때까지 저장을 차단했어요.');return {ok:false,message:reason};}
-    finally{busy=false;signal();}
-  }
-  return {load,save,canWrite,valid,state:()=>({ready,busy,reason})};
+function createHarvestRowGuard(rpc,onState){
+ let snap=null,ready=false,busy=false,reason='기록을 불러오는 중이에요.';
+ const signal=()=>onState({ready,busy,reason});
+ const valid=rows=>Array.isArray(rows)&&rows.every(e=>e&&typeof e.id==='string'&&e.id.length>0&&typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&typeof e.amount==='number'&&Number.isFinite(e.amount)&&e.amount>=0&&typeof e.zone==='string'&&e.zone.length>0)&&new Set(rows.map(e=>e.id)).size===rows.length;
+ const decode=data=>{if(!data||!Number.isSafeInteger(data.epoch)||data.epoch<0||!Array.isArray(data.records)||!data.records.every(x=>x&&Number.isSafeInteger(x.revision)&&x.revision>=0&&x.revision<=data.epoch)||!valid(data.records.map(x=>x.entry)))throw Error('서버 응답 형식 오류');return data;};
+ const rows=()=>snap.records.map(x=>JSON.parse(JSON.stringify(x.entry)));
+ const stop=msg=>{ready=false;reason=msg;signal();};
+ const canWrite=()=>ready&&!busy;
+ async function load(){if(busy)return {ok:false};ready=false;reason='기록을 불러오는 중이에요.';signal();try{snap=decode(await rpc('harvest_v2_list',{}));ready=true;reason='';signal();return {ok:true,rows:rows()};}catch(e){stop('새 저장소의 기록을 확인하지 못했어요. 데이터 보호를 위해 저장을 차단했어요. 관리자에게 문의하거나 다시 불러와 주세요.');return {ok:false};}}
+ async function save(next,mode='normal'){
+  if(!canWrite())return {ok:false,message:busy?'다른 저장 작업이 진행 중이에요.':reason};
+  if(!valid(next))return {ok:false,message:'기록 형식 오류로 저장을 차단했어요.'};
+  const old=new Map(snap.records.map(x=>[x.entry.id,x])),fresh=new Map(next.map(e=>[e.id,e])),changes=[];
+  for(const [id,r] of old){if(!fresh.has(id))changes.push({id,op:'delete',expected:r.revision});else if(JSON.stringify(r.entry)!==JSON.stringify(fresh.get(id)))changes.push({id,op:'update',expected:r.revision,entry:fresh.get(id)});}
+  for(const [id,e] of fresh)if(!old.has(id))changes.push({id,op:'insert',entry:e});
+  if(!['normal','delete','restore'].includes(mode)||(mode==='normal'&&changes.some(x=>x.op==='delete'))||(mode==='delete'&&(changes.length!==1||changes[0].op!=='delete'))||(mode==='restore'&&old.size&&!next.length))return {ok:false,message:'기존 기록이 예기치 않게 사라질 수 있어 저장을 차단했어요.'};
+  busy=true;signal();
+  try{snap=decode(await rpc('harvest_v2_apply',{p_changes:changes,p_mode:mode,p_epoch:snap.epoch}));return {ok:true,rows:rows()};}
+  catch(e){stop('기록 충돌 또는 저장 확인 실패예요. 다른 기기의 기록을 덮어쓰지 않도록 차단했어요. 다시 불러온 후 저장 여부를 확인해 주세요.');return {ok:false,message:reason};}
+  finally{busy=false;signal();}
+ }
+ return {load,save,valid,canWrite,state:()=>({ready,busy,reason})};
 }
-const harvestWriteGuard = createHarvestWriteGuard(window.storage, STORAGE_KEY, state => {
+async function harvestV2Rpc(name, payload) {
+  if (!await ensureFreshSbSession() || !sbSession || !ALLOWED_EMAILS.includes(sbSession.email)) throw Error('로그인 확인 필요');
+  const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
+    method:'POST', headers:sbHeaders(), body:JSON.stringify(payload)
+  });
+  if (!res.ok) throw Error('harvest RPC failed: ' + res.status);
+  return await res.json();
+}
+const harvestWriteGuard = createHarvestRowGuard(harvestV2Rpc, state => {
   $('harvest-safety-banner').style.display = state.ready ? 'none' : 'block';
   $('harvest-safety-text').textContent = state.reason;
   $('harvest-safety-retry').disabled = state.busy;
@@ -1628,6 +1627,7 @@ async function loadEntries() {
 async function saveEntries(mode = 'normal') {
   const result = await harvestWriteGuard.save(entries, mode);
   if (!result.ok) showToast(result.message);
+  else { entries = result.rows; render(); }
   return result.ok;
 }
 async function deleteEntry(id) {
