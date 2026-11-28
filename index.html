@@ -318,7 +318,7 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-11-29-record-v1 (맨 위에 마지막 백업 시각 항상 표시)</div>
+<div class="version-banner">버전 v2026-11-29-record-v1.1 (맨 위에 마지막 백업 시각 항상 표시)</div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
   <span id="backup-reminder-text"></span>
@@ -1087,19 +1087,25 @@ function resolveConfirmZone(text, match, regions = getRegionNames()) {
   const hits = regions.filter(r => r && text.includes(r));
   // Region name alone is not a zone. Preserve specific recognised zone names.
   const generic = match && (regions.includes(match.matched) && match.zone.name !== match.matched);
-  const conflict = match && preferred && match.zone.region !== preferred;
+  const conflict = match && (hits.length > 1 || (preferred && match.zone.region !== preferred));
   const exact = match && !generic && !conflict ? match : null;
   return {preferred: preferred || exact?.zone.region || '', exact, requireChoice: !exact && hits.length > 0};
 }
 function parseZoneInfo(text) {
-  let best = null, bestLen = 0;
+  let best = null, bestLen = 0, ambiguous = false;
+  const preferred = parseRegionForConfirm(text);
   for (const z of zoneList) {
+    if (preferred && z.region !== preferred) continue;
     const kws = (z.keywords && z.keywords.length) ? z.keywords : defaultKeywords(z.name);
     for (const kw of kws) {
-      if (kw && text.includes(kw) && kw.length > bestLen) { best = { zone: z, matched: kw }; bestLen = kw.length; }
+      if (!kw) continue;
+      const pattern = ( /^\d/.test(kw) ? '(?<![0-9.-])' : '' ) + escapeRegex(kw) + ( /\d$/.test(kw) ? '(?![0-9.-])' : '' );
+      if (!new RegExp(pattern).test(text)) continue;
+      if (kw.length > bestLen) { best = { zone: z, matched: kw }; bestLen = kw.length; ambiguous = false; }
+      else if (kw.length === bestLen && best && best.zone.name !== z.name) ambiguous = true;
     }
   }
-  return best;
+  return ambiguous ? null : best;
 }
 function parseVarietyInfo(text) {
   let best = null, bestLen = 0;
@@ -1238,10 +1244,14 @@ function openNewConfirm(text) {
   editingId = null;
   $('confirm-title').textContent = '이렇게 기록할까요?';
   const dateInfo = parseDateInfo(text);
-  const choice = resolveConfirmZone(text, parseZoneInfo(text));
-  const zoneInfo = choice.exact;
   const amountInfo = parseAmountInfo(text);
   const varietyInfo = parseVarietyInfo(text);
+  // Separate kg/g and date expressions before recognising a zone number.
+  let zoneText = text;
+  if (dateInfo.phrase) zoneText = zoneText.replace(dateInfo.phrase, ' ');
+  zoneText = zoneText.replace(/\d[\d,]*(?:\.\d+)?\s*(?:킬로그램|키로그램|킬로|키로|kg|그램|g)(?![a-z])/gi, ' ');
+  const choice = resolveConfirmZone(zoneText, parseZoneInfo(zoneText));
+  const zoneInfo = choice.exact;
   $('c-date').value = dateInfo.date;
   renderConfirmZoneSelect(choice.preferred, zoneInfo ? zoneInfo.zone.name : (choice.requireChoice ? '' : (getZoneNames()[0] || '')), choice.requireChoice);
   $('c-variety').value = varietyInfo ? varietyInfo.variety : '';
