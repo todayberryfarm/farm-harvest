@@ -318,7 +318,7 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-11-29-storage-v2.0 (독립 저장 · 검증용)</div>
+<div class="version-banner">버전 v2026-11-29-storage-v2.1 (독립 저장 · 검증용)</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -1115,12 +1115,18 @@ function parseVarietyInfo(text) {
   }
   return best;
 }
-function buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo) {
+function buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo, preferredRegion = '') {
   let memo = text;
   if (amountInfo && amountInfo.raw) memo = memo.replace(amountInfo.raw, ' ');
   if (zoneInfo && zoneInfo.matched) memo = memo.replace(new RegExp(escapeRegex(zoneInfo.matched) + '(에서|에|은|는|도|구역)?'), ' ');
   if (varietyInfo && varietyInfo.matched) memo = memo.replace(new RegExp(escapeRegex(varietyInfo.matched) + '(은|는|도|이|가)?'), ' ');
   if (dateInfo && dateInfo.phrase) memo = memo.replace(new RegExp(escapeRegex(dateInfo.phrase) + '(도|는|은|에)?'), ' ');
+  // Remove one recognised, standalone region label, not arbitrary text in a note.
+  // If the recognised zone already consumed the region name, leave other mentions alone.
+  if (preferredRegion && !(zoneInfo?.matched || '').includes(preferredRegion)) {
+    const regionLabel = new RegExp('(^|[\\s,;:·])' + escapeRegex(preferredRegion) + '(?:에서는|에서|에는|에|은|는|도)?(?=$|[\\s,;:·.!?])');
+    memo = memo.replace(regionLabel, '$1');
+  }
   memo = memo.replace(/수확(했어|했다|했음|했습니다)?/,'').replace(/땄어(요)?/,'').replace(/\s+/g,' ').trim();
   return memo;
 }
@@ -1257,7 +1263,7 @@ function openNewConfirm(text) {
   renderConfirmZoneSelect(choice.preferred, zoneInfo ? zoneInfo.zone.name : (choice.requireChoice ? '' : (getZoneNames()[0] || '')), choice.requireChoice);
   $('c-variety').value = varietyInfo ? varietyInfo.variety : '';
   $('c-amount').value = amountInfo.kg !== null ? amountInfo.kg : '';
-  $('c-memo').value = buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo);
+  $('c-memo').value = buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo, choice.preferred);
   $('c-save').textContent = '장부에 기록';
   $('overlay').classList.add('show');
 }
