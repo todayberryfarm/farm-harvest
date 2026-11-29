@@ -65,6 +65,9 @@
   .total-card .tv { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 1.2rem; margin-top: 0.15rem; }
   .total-card.today .tv { color: var(--berry); }
   .total-card.grand .tv { color: var(--ink); }
+  .period-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .period-totals > .total-card { min-width:0; overflow-wrap:anywhere; }
+  .period-totals > .grand { grid-column:1 / -1; }
 
   .export-btn { display: block; width: 100%; margin-bottom: 1rem; padding: 0.7rem; background: var(--card); border: 1.5px solid var(--leaf); color: var(--leaf); border-radius: 10px; font-weight: 700; font-size: 0.9rem; cursor: pointer; font-family: inherit; }
   .export-btn:active { background: var(--leaf); color: #fff; }
@@ -268,7 +271,7 @@ async function initAuthGate() {
   }else clearSbSession();
 }
 </script>
-<div class="version-banner">[테스트 전용] v2.2 · 가상 데이터 · 운영 기록 입력 금지</div>
+<div class="version-banner">[테스트 전용] v2.3 · 가상 데이터 · 운영 기록 입력 금지</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -2327,7 +2330,10 @@ function renderPeriodStats() {
   if (filtered.length === 0) { $('period-result').innerHTML = '<div class="empty">해당 기간에 기록이 없어요.</div>'; return; }
   const periodSeasonYear = getFarmYearStart(new Date(start)).getFullYear();
   const total = filtered.reduce((s,e) => s+e.amount, 0);
-  const regionCardsHtml = getRegionNames().map(r => {
+  const periodRegions = getRegionNames();
+  const preferredRegions = ['구미', '상주'];
+  const orderedRegions = [...preferredRegions.filter(r => periodRegions.includes(r)), ...periodRegions.filter(r => !preferredRegions.includes(r))];
+  const regionCardsHtml = orderedRegions.map(r => {
     const t = filtered.filter(e => e.region === r).reduce((s,e) => s+e.amount, 0);
     return `<div class="total-card"><div class="tl">${escapeHtml(r)}</div><div class="tv" style="color:${getRegionColor(r)};">${fmtKgCompact(t)}</div></div>`;
   }).join('');
@@ -2357,9 +2363,9 @@ function renderPeriodStats() {
     return `<div class="legend-row" style="flex-wrap:wrap;"><span class="legend-dot" style="background:${vn==='미지정'?'#B9B2A0':'var(--gold)'}"></span><span class="legend-name">🍓 ${escapeHtml(vn)}</span><span class="legend-val">${fmtKgCompact(amt)}</span><span style="flex-basis:100%; padding-left:18px; margin-top:-2px;">${fmtPerPlant(amt, plants)}</span></div>`;
   }).join('');
   $('period-result').innerHTML = `
-    <div class="totals" style="margin-bottom:0.6rem;">
-      <div class="total-card grand"><div class="tl">기간 전체 (${filtered.length}건)</div><div class="tv">${fmtKgCompact(total)}</div></div>
+    <div class="totals period-totals" style="margin-bottom:0.6rem;">
       ${regionCardsHtml}
+      <div class="total-card grand"><div class="tl">기간 전체 (${filtered.length}건)</div><div class="tv">${fmtKgCompact(total)}</div></div>
     </div>
     <div style="font-size:0.76rem; font-weight:700; color:var(--ink-soft); margin:0.7rem 0 0.2rem;">구역별</div>
     <div>${zoneRows}</div>
