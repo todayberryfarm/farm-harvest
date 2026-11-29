@@ -3,7 +3,7 @@ BEGIN;
 -- TEST ONLY: fail closed unless the source contains exactly the three demo records
 -- and both test users exist. Never run on a production project.
 LOCK TABLE public.app_storage IN SHARE ROW EXCLUSIVE MODE;
-DO $
+DO $$
 DECLARE original jsonb;
 BEGIN
  IF (SELECT count(*) FROM public.app_storage) <> 1 THEN
@@ -23,7 +23,7 @@ BEGIN
     (SELECT count(*) FROM auth.users WHERE email IN ('harvest-test-a@example.com','harvest-test-b@example.com')) <> 2 THEN
    RAISE EXCEPTION 'TEST ONLY: expected two demo users';
  END IF;
-END $;
+END $$;
 CREATE SCHEMA harvest_v2_private;
 REVOKE ALL ON SCHEMA harvest_v2_private FROM PUBLIC, anon, authenticated;
 CREATE TABLE harvest_v2_private.allowed_users (uid uuid PRIMARY KEY);
