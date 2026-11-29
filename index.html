@@ -65,6 +65,9 @@
   .total-card .tv { font-family: 'Noto Sans KR', sans-serif; font-weight: 900; font-size: 1.2rem; margin-top: 0.15rem; }
   .total-card.today .tv { color: var(--berry); }
   .total-card.grand .tv { color: var(--ink); }
+  .period-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .period-totals > .total-card { min-width:0; overflow-wrap:anywhere; }
+  .period-totals > .grand { grid-column:1 / -1; }
 
   .export-btn { display: block; width: 100%; margin-bottom: 1rem; padding: 0.7rem; background: var(--card); border: 1.5px solid var(--leaf); color: var(--leaf); border-radius: 10px; font-weight: 700; font-size: 0.9rem; cursor: pointer; font-family: inherit; }
   .export-btn:active { background: var(--leaf); color: #fff; }
@@ -120,6 +123,11 @@
   .import-preview-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--paper-line); font-size: 0.82rem; }
   .import-preview-row .ipm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); }
   .import-preview-row .ipx { flex-shrink: 0; background: none; border: none; color: var(--ink-soft); cursor: pointer; }
+.hc-card{display:flex;flex-direction:column;gap:.55rem;min-width:0}.hc-controls{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}.hc-controls>*{flex:1;min-width:0}.hc-controls select,.hc-controls input,.hc-controls button{font:inherit;font-size:.84rem;box-sizing:border-box;border:1px solid var(--paper-line,#d9cfbc);border-radius:7px;background:var(--card,#fffaf0);color:var(--ink,#24382e);padding:.5rem;max-width:100%}.hc-controls label{font-size:.74rem;display:flex;flex-direction:column;gap:.2rem}.hc-controls input{width:100%}.hc-controls button{cursor:pointer}.hc-note{font-size:.75rem;color:var(--ink-soft,#6b7267);line-height:1.5}.hc-plot{width:100%;height:auto;display:block;touch-action:none;user-select:none;cursor:grab}.hc-slider{width:100%;accent-color:#a38c5c}.hc-detail{background:var(--paper,#faf4e8);border:1px solid var(--paper-line,#d9cfbc);padding:.6rem;border-radius:7px;font-size:.84rem;line-height:1.6;overflow-wrap:anywhere}.hc-detail strong{display:block}
+
+  .pz-scroll .pz-svg { cursor:grab; user-select:none; -webkit-user-select:none; touch-action:pan-y; max-width:none; }
+  .pz-scroll.pz-dragging .pz-svg, .pz-scroll.pz-dragging .pz-svg * { cursor:grabbing !important; }
+  .pz-scroll .chart-daytap-multi { cursor:grab !important; }
 </style>
 </head>
 <body>
@@ -318,7 +326,8 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-10-04-13 (맨 위에 마지막 백업 시각 항상 표시)</div>
+<div class="version-banner">버전 v2026-11-29-storage-v2.4 (독립 저장 · 통계 개선)</div>
+<div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
   <span id="backup-reminder-text"></span>
@@ -437,6 +446,7 @@ async function initAuthGate() {
         <div id="period-result"></div>
       </div>
     </div>
+    <div id="harvest-comparison-v1"></div>
     <div id="region-cumulative-charts"></div>
     <div id="region-zone-charts"></div>
   </div>
@@ -447,20 +457,8 @@ async function initAuthGate() {
     <h3 id="confirm-title">이렇게 기록할까요?</h3>
     <div class="voice-hint" id="c-correction-note" style="display:none; text-align:left;"></div>
     <div class="cf-row">
-      <label class="field-label">메모</label>
-      <input type="text" id="c-memo" placeholder="예: 오전에 수확">
-    </div>
-    <div class="cf-row">
-      <label class="field-label">날짜</label>
-      <input type="date" id="c-date">
-    </div>
-    <div class="cf-row">
       <label class="field-label">구역</label>
       <select id="c-zone"></select>
-    </div>
-    <div class="cf-row">
-      <label class="field-label">품종 (선택)</label>
-      <select id="c-variety"><option value="">미지정</option></select>
     </div>
     <div class="cf-row">
       <label class="field-label">수확량</label>
@@ -468,6 +466,18 @@ async function initAuthGate() {
         <input type="number" id="c-amount" inputmode="decimal" step="0.1" placeholder="0">
         <span>kg</span>
       </div>
+    </div>
+    <div class="cf-row">
+      <label class="field-label">날짜</label>
+      <input type="date" id="c-date">
+    </div>
+    <div class="cf-row">
+      <label class="field-label">품종 (선택)</label>
+      <select id="c-variety"><option value="">미지정</option></select>
+    </div>
+    <div class="cf-row">
+      <label class="field-label">메모</label>
+      <input type="text" id="c-memo" placeholder="예: 오전에 수확">
     </div>
     <div class="confirm-btns">
       <button class="btn-cancel" id="c-cancel">취소</button>
@@ -794,19 +804,34 @@ $('zone-plants-year-save').addEventListener('click', async () => {
   showToast('✅ 연도별 모종수를 저장했어요.');
   editingZonePlantsContext = null;
 });
-function renderZoneSelects() {
-  const curC = $('c-zone').value;
-  const curF = $('filter-zone').value || '전체';
-  $('c-zone').innerHTML = '';
-  getRegionNames().forEach(r => {
+function orderedConfirmRegions(regions, preferred) {
+  return preferred && regions.includes(preferred) ? [preferred, ...regions.filter(r => r !== preferred)] : regions.slice();
+}
+function renderConfirmZoneSelect(preferred = '', selected = '', requireChoice = false) {
+  const select = $('c-zone');
+  select.innerHTML = '';
+  if (requireChoice) {
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = preferred ? preferred + ' 구역을 선택하세요' : '구역을 선택하세요';
+    placeholder.disabled = true;
+    select.appendChild(placeholder);
+  }
+  orderedConfirmRegions(getRegionNames(), preferred).forEach(r => {
     const og = document.createElement('optgroup');
     og.label = r;
     zoneList.filter(z => z.region === r).forEach(z => {
       const o = document.createElement('option'); o.value = z.name; o.textContent = z.name; og.appendChild(o);
     });
-    if (og.children.length) $('c-zone').appendChild(og);
+    if (og.children.length) select.appendChild(og);
   });
-  if (getZoneNames().includes(curC)) $('c-zone').value = curC;
+  if (requireChoice) select.value = '';
+  else if (getZoneNames().includes(selected)) select.value = selected;
+}
+function renderZoneSelects() {
+  const curC = $('c-zone').value;
+  const curF = $('filter-zone').value || '전체';
+  renderConfirmZoneSelect('', curC);
   $('filter-zone').innerHTML = '<option value="전체">전체 구역</option>';
   getRegionNames().forEach(r => {
     const og = document.createElement('optgroup');
@@ -1063,15 +1088,34 @@ function parseAmountInfo(text) {
   if (m) return { kg: Math.round((parseFloat(m[1])/1000)*100)/100, raw: m[0] };
   return { kg: null, raw: null };
 }
+function parseRegionForConfirm(text, regions = getRegionNames()) {
+  const hits = regions.filter(r => r && text.includes(r));
+  return hits.length === 1 ? hits[0] : '';
+}
+function resolveConfirmZone(text, match, regions = getRegionNames()) {
+  const preferred = parseRegionForConfirm(text, regions);
+  const hits = regions.filter(r => r && text.includes(r));
+  // Region name alone is not a zone. Preserve specific recognised zone names.
+  const generic = match && (regions.includes(match.matched) && match.zone.name !== match.matched);
+  const conflict = match && (hits.length > 1 || (preferred && match.zone.region !== preferred));
+  const exact = match && !generic && !conflict ? match : null;
+  return {preferred: preferred || exact?.zone.region || '', exact, requireChoice: !exact && hits.length > 0};
+}
 function parseZoneInfo(text) {
-  let best = null, bestLen = 0;
+  let best = null, bestLen = 0, ambiguous = false;
+  const preferred = parseRegionForConfirm(text);
   for (const z of zoneList) {
+    if (preferred && z.region !== preferred) continue;
     const kws = (z.keywords && z.keywords.length) ? z.keywords : defaultKeywords(z.name);
     for (const kw of kws) {
-      if (kw && text.includes(kw) && kw.length > bestLen) { best = { zone: z, matched: kw }; bestLen = kw.length; }
+      if (!kw) continue;
+      const pattern = ( /^\d/.test(kw) ? '(?<![0-9.-])' : '' ) + escapeRegex(kw) + ( /\d$/.test(kw) ? '(?![0-9.-])' : '' );
+      if (!new RegExp(pattern).test(text)) continue;
+      if (kw.length > bestLen) { best = { zone: z, matched: kw }; bestLen = kw.length; ambiguous = false; }
+      else if (kw.length === bestLen && best && best.zone.name !== z.name) ambiguous = true;
     }
   }
-  return best;
+  return ambiguous ? null : best;
 }
 function parseVarietyInfo(text) {
   let best = null, bestLen = 0;
@@ -1080,12 +1124,18 @@ function parseVarietyInfo(text) {
   }
   return best;
 }
-function buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo) {
+function buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo, preferredRegion = '') {
   let memo = text;
   if (amountInfo && amountInfo.raw) memo = memo.replace(amountInfo.raw, ' ');
   if (zoneInfo && zoneInfo.matched) memo = memo.replace(new RegExp(escapeRegex(zoneInfo.matched) + '(에서|에|은|는|도|구역)?'), ' ');
   if (varietyInfo && varietyInfo.matched) memo = memo.replace(new RegExp(escapeRegex(varietyInfo.matched) + '(은|는|도|이|가)?'), ' ');
   if (dateInfo && dateInfo.phrase) memo = memo.replace(new RegExp(escapeRegex(dateInfo.phrase) + '(도|는|은|에)?'), ' ');
+  // Remove one recognised, standalone region label, not arbitrary text in a note.
+  // If the recognised zone already consumed the region name, leave other mentions alone.
+  if (preferredRegion && !(zoneInfo?.matched || '').includes(preferredRegion)) {
+    const regionLabel = new RegExp('(^|[\\s,;:·])' + escapeRegex(preferredRegion) + '(?:에서는|에서|에는|에|은|는|도)?(?=$|[\\s,;:·.!?])');
+    memo = memo.replace(regionLabel, '$1');
+  }
   memo = memo.replace(/수확(했어|했다|했음|했습니다)?/,'').replace(/땄어(요)?/,'').replace(/\s+/g,' ').trim();
   return memo;
 }
@@ -1210,14 +1260,19 @@ function openNewConfirm(text) {
   editingId = null;
   $('confirm-title').textContent = '이렇게 기록할까요?';
   const dateInfo = parseDateInfo(text);
-  const zoneInfo = parseZoneInfo(text);
   const amountInfo = parseAmountInfo(text);
   const varietyInfo = parseVarietyInfo(text);
+  // Separate kg/g and date expressions before recognising a zone number.
+  let zoneText = text;
+  if (dateInfo.phrase) zoneText = zoneText.replace(dateInfo.phrase, ' ');
+  zoneText = zoneText.replace(/\d[\d,]*(?:\.\d+)?\s*(?:킬로그램|키로그램|킬로|키로|kg|그램|g)(?![a-z])/gi, ' ');
+  const choice = resolveConfirmZone(zoneText, parseZoneInfo(zoneText));
+  const zoneInfo = choice.exact;
   $('c-date').value = dateInfo.date;
-  $('c-zone').value = zoneInfo ? zoneInfo.zone.name : (getZoneNames()[0] || '');
+  renderConfirmZoneSelect(choice.preferred, zoneInfo ? zoneInfo.zone.name : (choice.requireChoice ? '' : (getZoneNames()[0] || '')), choice.requireChoice);
   $('c-variety').value = varietyInfo ? varietyInfo.variety : '';
   $('c-amount').value = amountInfo.kg !== null ? amountInfo.kg : '';
-  $('c-memo').value = buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo);
+  $('c-memo').value = buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo, choice.preferred);
   $('c-save').textContent = '장부에 기록';
   $('overlay').classList.add('show');
 }
@@ -1229,6 +1284,7 @@ function openEditConfirm(id) {
   $('confirm-title').textContent = '기록 수정';
   $('c-memo').value = e.memo || '';
   $('c-date').value = e.date;
+  renderConfirmZoneSelect(e.region || '', e.zone);
   if (e.zone && !getZoneNames().includes(e.zone)) {
     const opt = document.createElement('option');
     opt.value = e.zone;
@@ -1250,6 +1306,7 @@ function openEditConfirm(id) {
 $('c-cancel').addEventListener('click', () => { $('overlay').classList.remove('show'); editingId = null; });
 
 $('c-save').addEventListener('click', async () => {
+  if (!requireHarvestWritable()) return;
   const date = $('c-date').value;
   const amount = parseFloat($('c-amount').value);
   const zone = $('c-zone').value;
@@ -1257,7 +1314,8 @@ $('c-save').addEventListener('click', async () => {
   const region = zInfo ? zInfo.region : (getRegionNames()[0] || '');
   const variety = $('c-variety').value;
   const memo = $('c-memo').value.trim();
-  if (!date || !zone || isNaN(amount) || amount <= 0) { $('c-amount').style.borderColor = 'var(--berry)'; return; }
+  if (!zone) { showToast('구역을 선택해 주세요.'); $('c-zone').focus(); return; }
+  if (!date || isNaN(amount) || amount <= 0) { $('c-amount').style.borderColor = 'var(--berry)'; return; }
   $('c-amount').style.borderColor = '';
   const btn = $('c-save');
   btn.disabled = true; btn.textContent = '저장 중...';
@@ -1272,6 +1330,7 @@ $('c-save').addEventListener('click', async () => {
   render();
   const ok = await saveEntries();
   btn.disabled = false;
+  btn.textContent = isNew ? '장부에 기록' : '수정 저장';
 
   if (ok) {
     $('overlay').classList.remove('show'); editingId = null;
@@ -1297,6 +1356,7 @@ async function saveBackupMeta() {
   try { await window.storage.set(BACKUP_META_KEY, JSON.stringify(backupMeta), true); } catch (e) {}
 }
 function performBackupDownload() {
+  if (!requireHarvestWritable()) return;
   const payload = buildBackupPayload();
   const jsonText = JSON.stringify(payload, null, 2);
   const filename = `농장수확량기록지_백업_${fmtDate(new Date())}.json`;
@@ -1395,6 +1455,7 @@ $('gdrive-disconnect-btn').addEventListener('click', disconnectGoogleDrive);
 $('logout-btn').addEventListener('click', signOutOfApp);
 // ---------- 앱을 열 때마다 확인해서, 마지막 드라이브 백업이 하루 넘었으면 조용히 자동으로 올림 ----------
 async function autoBackupToDriveIfDue() {
+  if (!harvestWriteGuard.canWrite() || harvestRestoreBusy) return;
   try {
     if (localStorage.getItem(GDRIVE_CONNECTED_KEY) !== '1') return;
     if (!entries || entries.length === 0) return;
@@ -1460,7 +1521,7 @@ $('restore-file-input').addEventListener('change', async (e) => {
   try {
     const text = await file.text();
     const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.entries)) throw new Error('형식 오류');
+    if (!parsed || typeof parsed !== 'object' || !harvestWriteGuard.valid(parsed.entries)) throw new Error('형식 오류');
     pendingRestoreData = parsed;
     const entryCount = parsed.entries.length;
     const savedAt = parsed.savedAt ? new Date(parsed.savedAt) : null;
@@ -1479,56 +1540,118 @@ $('restore-cancel-btn').addEventListener('click', () => {
   $('restore-confirm-box').style.display = 'none';
 });
 $('restore-confirm-btn').addEventListener('click', async () => {
-  if (!pendingRestoreData) return;
-  const btn = $('restore-confirm-btn');
+  if (!pendingRestoreData || !requireHarvestWritable()) return;
+  const parsed = pendingRestoreData;
+  if (!harvestWriteGuard.valid(parsed.entries) || (entries.length && !parsed.entries.length)) {
+    showToast('빈 파일 또는 잘못된 파일로 기존 기록을 덮어쓸 수 없어요.'); return;
+  }
+  const btn = $('restore-confirm-btn'), prev = entries;
+  const incomingIds = new Set(parsed.entries.map(e => e.id));
+  const removed = prev.filter(e => !incomingIds.has(e.id)).length;
+  if (!confirm(`현재 ${prev.length}건 → 복원 ${parsed.entries.length}건. 기존 기록 중 ${removed}건이 빠질 수 있어요. 현재 기록의 백업 파일을 먼저 저장한 후 복원할까요?`)) return;
+  try {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(buildBackupPayload(), null, 2)], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = '농장수확량기록지_복원전_백업_' + Date.now() + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch(e) { showToast('복원 전 백업 파일 생성 실패로 복원을 중단했어요.'); return; }
+  if (!confirm('복원 전 백업 파일이 다운로드 폴더에 저장됐는지 확인하셨나요? 확인한 경우에만 계속하세요.')) return;
+  harvestRestoreBusy = true;
   btn.disabled = true; btn.textContent = '복원 중...';
   try {
-    const parsed = pendingRestoreData;
-    entries = parsed.entries || [];
-    zoneList = (parsed.zones && parsed.zones.length) ? parsed.zones : zoneList;
-    regionList = (parsed.regions && parsed.regions.length) ? parsed.regions : regionList;
-    varietyList = (parsed.varieties && parsed.varieties.length) ? parsed.varieties : varietyList;
-    manualTroughs = (parsed.manualTroughs && typeof parsed.manualTroughs === 'object') ? parsed.manualTroughs : manualTroughs;
-    zonePlantCountsByYear = (parsed.zonePlantCountsByYear && typeof parsed.zonePlantCountsByYear === 'object') ? parsed.zonePlantCountsByYear : zonePlantCountsByYear;
-    await saveEntries();
-    await saveZones();
-    await saveManualTroughs();
-    await saveZonePlantCountsByYear();
-    render();
-    renderZoneSelects();
-    backupMeta.lastBackupAt = Date.now();
-    backupMeta.entriesAtLastBackup = entries.length;
-    await saveBackupMeta();
-    updateBackupReminder();
-    $('backup-status').textContent = '복원됐어요.';
-    showToast('✅ 백업 파일에서 복원됐어요.');
+    entries = parsed.entries;
+    if (!await saveEntries('restore')) {
+      entries = prev; render(); $('backup-status').textContent = '기록 복원을 완료하지 못했어요. 상단 경고를 확인해 주세요.'; return;
+    }
+    const results = [];
+    if (Array.isArray(parsed.zones) && parsed.zones.length && parsed.zones.every(z=>z&&typeof z.name==='string'&&typeof z.region==='string')) {
+      const next = {zones:parsed.zones,regions:Array.isArray(parsed.regions)&&parsed.regions.length&&parsed.regions.every(x=>x&&typeof x.name==='string')?parsed.regions:regionList,varieties:Array.isArray(parsed.varieties)&&parsed.varieties.length&&parsed.varieties.every(x=>typeof x==='string')?parsed.varieties:varietyList};
+      try { const v=JSON.stringify(next); const res=await window.storage.set(ZONE_CONFIG_KEY,v,true); if(!res||res.value!==v)throw Error('zone restore'); zoneList=next.zones;regionList=next.regions;varietyList=next.varieties;results.push(true); } catch(e){results.push(false);}
+    }
+    for (const [key, value, apply] of [[MANUAL_TROUGH_KEY,parsed.manualTroughs,v=>{manualTroughs=v;}],[ZONE_PLANTS_BY_YEAR_KEY,parsed.zonePlantCountsByYear,v=>{zonePlantCountsByYear=v;}]]) {
+      if (!value || typeof value!=='object' || Array.isArray(value)) continue;
+      try {const v=JSON.stringify(value);const res=await window.storage.set(key,v,true);if(!res||res.value!==v)throw Error('settings restore');apply(value);results.push(true);}catch(e){results.push(false);}
+    }
+    renderZoneSelects(); render(); updateBackupReminder();
+    $('backup-status').textContent = results.includes(false) ? '수확량 기록은 복원했지만 일부 설정 복원은 확인되지 않았어요. 다시 불러와 확인해 주세요.' : '수확량 기록 복원 완료.';
+    showToast($('backup-status').textContent);
   } catch (err) {
-    $('backup-status').textContent = '복원 중 오류가 발생했어요.';
+    $('backup-status').textContent = '복원 결과를 확인하지 못했어요. 다시 불러와 확인해 주세요.';
+  } finally {
+    harvestRestoreBusy = false;
+    pendingRestoreData = null;
+    $('restore-confirm-box').style.display = 'none';
+    btn.disabled = false; btn.textContent = '이 내용으로 복원';
   }
-  pendingRestoreData = null;
-  $('restore-confirm-box').style.display = 'none';
-  btn.disabled = false; btn.textContent = '이 내용으로 복원';
 });
 
 // ---------- 저장/삭제 ----------
+function createHarvestRowGuard(rpc,onState){
+ let snap=null,ready=false,busy=false,reason='기록을 불러오는 중이에요.';
+ const signal=()=>onState({ready,busy,reason});
+ const valid=rows=>Array.isArray(rows)&&rows.every(e=>e&&typeof e.id==='string'&&e.id.length>0&&typeof e.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.date)&&typeof e.amount==='number'&&Number.isFinite(e.amount)&&e.amount>=0&&typeof e.zone==='string'&&e.zone.length>0)&&new Set(rows.map(e=>e.id)).size===rows.length;
+ const decode=data=>{if(!data||!Number.isSafeInteger(data.epoch)||data.epoch<0||!Array.isArray(data.records)||!data.records.every(x=>x&&Number.isSafeInteger(x.revision)&&x.revision>=0&&x.revision<=data.epoch)||!valid(data.records.map(x=>x.entry)))throw Error('서버 응답 형식 오류');return data;};
+ const rows=()=>snap.records.map(x=>JSON.parse(JSON.stringify(x.entry)));
+ const stop=msg=>{ready=false;reason=msg;signal();};
+ const canWrite=()=>ready&&!busy;
+ async function load(){if(busy)return {ok:false};ready=false;reason='기록을 불러오는 중이에요.';signal();try{snap=decode(await rpc('harvest_v2_list',{}));ready=true;reason='';signal();return {ok:true,rows:rows()};}catch(e){stop('새 저장소의 기록을 확인하지 못했어요. 데이터 보호를 위해 저장을 차단했어요. 관리자에게 문의하거나 다시 불러와 주세요.');return {ok:false};}}
+ async function save(next,mode='normal'){
+  if(!canWrite())return {ok:false,message:busy?'다른 저장 작업이 진행 중이에요.':reason};
+  if(!valid(next))return {ok:false,message:'기록 형식 오류로 저장을 차단했어요.'};
+  const old=new Map(snap.records.map(x=>[x.entry.id,x])),fresh=new Map(next.map(e=>[e.id,e])),changes=[];
+  for(const [id,r] of old){if(!fresh.has(id))changes.push({id,op:'delete',expected:r.revision});else if(JSON.stringify(r.entry)!==JSON.stringify(fresh.get(id)))changes.push({id,op:'update',expected:r.revision,entry:fresh.get(id)});}
+  for(const [id,e] of fresh)if(!old.has(id))changes.push({id,op:'insert',entry:e});
+  if(!['normal','delete','restore'].includes(mode)||(mode==='normal'&&changes.some(x=>x.op==='delete'))||(mode==='delete'&&(changes.length!==1||changes[0].op!=='delete'))||(mode==='restore'&&old.size&&!next.length))return {ok:false,message:'기존 기록이 예기치 않게 사라질 수 있어 저장을 차단했어요.'};
+  busy=true;signal();
+  try{snap=decode(await rpc('harvest_v2_apply',{p_changes:changes,p_mode:mode,p_epoch:snap.epoch}));return {ok:true,rows:rows()};}
+  catch(e){stop('기록 충돌 또는 저장 확인 실패예요. 다른 기기의 기록을 덮어쓰지 않도록 차단했어요. 다시 불러온 후 저장 여부를 확인해 주세요.');return {ok:false,message:reason};}
+  finally{busy=false;signal();}
+ }
+ return {load,save,valid,canWrite,state:()=>({ready,busy,reason})};
+}
+async function harvestV2Rpc(name, payload) {
+  if (!await ensureFreshSbSession() || !sbSession || !ALLOWED_EMAILS.includes(sbSession.email)) throw Error('로그인 확인 필요');
+  const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
+    method:'POST', headers:sbHeaders(), body:JSON.stringify(payload)
+  });
+  if (!res.ok) throw Error('harvest RPC failed: ' + res.status);
+  return await res.json();
+}
+const harvestWriteGuard = createHarvestRowGuard(harvestV2Rpc, state => {
+  $('harvest-safety-banner').style.display = state.ready ? 'none' : 'block';
+  $('harvest-safety-text').textContent = state.reason;
+  $('harvest-safety-retry').disabled = state.busy;
+});
+let harvestRestoreBusy = false;
+function requireHarvestWritable() {
+  if (harvestWriteGuard.canWrite() && !harvestRestoreBusy) return true;
+  const state = harvestWriteGuard.state();
+  showToast(state.busy || harvestRestoreBusy ? '다른 저장 작업이 진행 중이에요.' : state.reason);
+  return false;
+}
+$('harvest-safety-retry').addEventListener('click', () => {
+  if (harvestWriteGuard.state().busy || harvestRestoreBusy) return;
+  if (confirm('서버의 최신 기록을 다시 불러올까요? 아직 저장하지 않은 입력은 사라질 수 있어요.')) location.reload();
+});
 async function loadEntries() {
   $('status').textContent = '불러오는 중...';
-  try {
-    const res = await window.storage.get(STORAGE_KEY, true);
-    entries = res && res.value ? JSON.parse(res.value) : [];
-  } catch (e) { entries = []; }
+  const result = await harvestWriteGuard.load();
+  if (result.ok) entries = result.rows;
   render();
 }
-async function saveEntries() {
-  try { const res = await window.storage.set(STORAGE_KEY, JSON.stringify(entries), true); return !!res; }
-  catch (e) { return false; }
+async function saveEntries(mode = 'normal') {
+  const result = await harvestWriteGuard.save(entries, mode);
+  if (!result.ok) showToast(result.message);
+  else { entries = result.rows; render(); }
+  return result.ok;
 }
 async function deleteEntry(id) {
+  if (!requireHarvestWritable()) return;
   const prev = entries;
   entries = entries.filter(e => e.id !== id);
   render();
-  const ok = await saveEntries();
-  if (!ok) { entries = prev; render(); showToast('❌ 삭제에 실패했어요. 다시 시도해 주세요.'); }
+  const ok = await saveEntries('delete');
+  if (!ok) { entries = prev; render(); showToast('❌ 삭제하지 못했어요. 상단 경고를 확인해 주세요.'); }
   else { showToast('🗑️ 삭제했어요.'); }
 }
 
@@ -1639,6 +1762,7 @@ $('excel-import-cancel').addEventListener('click', () => {
   $('excel-import-preview').style.display = 'none';
 });
 $('excel-import-confirm').addEventListener('click', async () => {
+  if (!requireHarvestWritable()) return;
   if (!pendingImportRows || !pendingImportRows.length) return;
   const zoneName = $('excel-import-zone').value;
   const z = getZone(zoneName);
@@ -1679,38 +1803,85 @@ function wrapScrollable(svgInner, w, h) {
 function wrapScrollableWithAxis(svgInner, w, h, axisSvgInner, axisW) {
   return `<div style="display:flex; align-items:flex-start;">
     <div style="flex-shrink:0; background:var(--card);"><svg viewBox="0 0 ${axisW} ${h}" width="${axisW}" height="${h}" style="display:block;">${axisSvgInner}</svg></div>
-    <div class="pz-scroll" style="overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; flex:1; min-width:0; touch-action:pan-x;"><svg class="pz-svg" data-base-w="${w}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="display:block;">${svgInner}</svg></div>
+    <div class="pz-scroll" style="overflow-x:auto; -webkit-overflow-scrolling:touch; padding-bottom:4px; flex:1; min-width:0; touch-action:pan-y;"><svg class="pz-svg" data-base-w="${w}" preserveAspectRatio="none" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="display:block;">${svgInner}</svg></div>
   </div>`;
 }
 function setupPinchZoom(rootEl) {
   if (!rootEl) return;
   rootEl.querySelectorAll('.pz-scroll').forEach(scrollEl => {
-    const svgEl = scrollEl.querySelector('.pz-svg');
-    if (!svgEl) return;
-    const baseW = parseFloat(svgEl.dataset.baseW) || svgEl.getAttribute('width');
-    let initialDist = null, startScale = 1, currentScale = 1;
-    const minScale = 1, maxScale = 4;
-    const dist = (touches) => {
-      const dx = touches[0].clientX - touches[1].clientX;
-      const dy = touches[0].clientY - touches[1].clientY;
-      return Math.sqrt(dx*dx + dy*dy);
-    };
-    scrollEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) { initialDist = dist(e.touches); startScale = currentScale; }
-    }, { passive: true });
-    scrollEl.addEventListener('touchmove', (e) => {
-      if (e.touches.length === 2 && initialDist) {
-        e.preventDefault();
-        const newDist = dist(e.touches);
-        let scale = startScale * (newDist / initialDist);
-        scale = Math.min(maxScale, Math.max(minScale, scale));
-        currentScale = scale;
-        svgEl.setAttribute('width', Math.round(baseW*scale));
+    const svgEl=scrollEl.querySelector('.pz-svg');
+    if (!svgEl || scrollEl.dataset.panReady==='1') return;
+    scrollEl.dataset.panReady='1';
+    const baseW=Number(svgEl.dataset.baseW)||Number(svgEl.getAttribute('width'));
+    if (!(baseW>0)) return;
+    let scale=1,gesture=null,suppressClick=false;
+    const pointers=new Map();
+    const maxScroll=()=>Math.max(0,scrollEl.scrollWidth-scrollEl.clientWidth);
+    const moveTo=x=>{scrollEl.scrollLeft=Math.max(0,Math.min(maxScroll(),x));};
+    const pair=()=>[...pointers.values()].slice(0,2);
+    const distance=()=>{const [a,b]=pair();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));};
+    const midpoint=()=>{const [a,b]=pair();return (a.x+b.x)/2-scrollEl.getBoundingClientRect().left;};
+    const capture=id=>{try{scrollEl.setPointerCapture(id);}catch(e){}};
+    svgEl.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      if(!pointers.size)suppressClick=false;
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pointers.size===1)gesture={kind:'pending',x:e.clientX,y:e.clientY,left:scrollEl.scrollLeft};
+      else if(pointers.size===2){
+        suppressClick=true;
+        gesture={kind:'pinch',distance:distance(),scale,anchor:(scrollEl.scrollLeft+midpoint())/scale};
+        for(const id of pointers.keys())capture(id);
+        scrollEl.classList.add('pz-dragging');
       }
-    }, { passive: false });
-    scrollEl.addEventListener('touchend', (e) => {
-      if (e.touches.length < 2) initialDist = null;
     });
+    scrollEl.addEventListener('pointermove',e=>{
+      if(!pointers.has(e.pointerId)||!gesture)return;
+      pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(gesture.kind==='pinch'&&pointers.size>=2){
+        scale=Math.max(1,Math.min(4,gesture.scale*distance()/gesture.distance));
+        svgEl.setAttribute('width',Math.round(baseW*scale));
+        moveTo(gesture.anchor*scale-midpoint());
+        if(e.cancelable)e.preventDefault();
+        return;
+      }
+      if(pointers.size!==1||gesture.kind==='pinch'||gesture.kind==='blocked'||gesture.kind==='vertical')return;
+      const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+      if(gesture.kind==='pending'){
+        if(Math.abs(dx)<6&&Math.abs(dy)<6)return;
+        if(e.pointerType!=='mouse'&&Math.abs(dy)>Math.abs(dx)){
+          gesture.kind='vertical';suppressClick=true;return;
+        }
+        if(Math.abs(dx)<6)return;
+        gesture.kind='drag';suppressClick=true;
+        capture(e.pointerId);scrollEl.classList.add('pz-dragging');
+      }
+      if(gesture.kind==='drag'){
+        moveTo(gesture.left-dx);
+        if(e.cancelable)e.preventDefault();
+      }
+    });
+    const finish=e=>{
+      if(!pointers.has(e.pointerId))return;
+      pointers.delete(e.pointerId);
+      if(!pointers.size){gesture=null;scrollEl.classList.remove('pz-dragging');}
+      else if(gesture?.kind==='pinch'){gesture={kind:'blocked'};}
+    };
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])scrollEl.addEventListener(type,finish);
+    scrollEl.addEventListener('pointerleave',e=>{if(gesture?.kind==='pending'||gesture?.kind==='vertical')finish(e);});
+    // Suppress only the synthetic click from a drag or pinch; a fresh tap still
+    // reaches the original date/detail listener.
+    scrollEl.addEventListener('click',e=>{
+      if(suppressClick){suppressClick=false;e.preventDefault();e.stopImmediatePropagation();}
+    },true);
+    scrollEl.addEventListener('wheel',e=>{
+      if(e.ctrlKey||e.metaKey||!maxScroll())return;
+      const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
+      if(!delta)return;
+      const step=delta*(e.deltaMode===1?16:e.deltaMode===2?scrollEl.clientWidth:1);
+      const before=scrollEl.scrollLeft;
+      moveTo(before+step);
+      if(scrollEl.scrollLeft!==before&&e.cancelable)e.preventDefault();
+    },{passive:false});
   });
 }
 function buildBarChart(data, color) {
@@ -1976,7 +2147,7 @@ function renderRegionVarietyCharts(fyLabel) {
       <h2>${escapeHtml(r)} — 품종별 수확량 추이 (11월~6월, 지난작기 vs 이번작기)</h2>
       <div class="stat-card-box" id="var-chart-${escapeHtml(r)}"></div>
       <div id="var-trough-summary-${escapeHtml(r)}" style="font-size:0.74rem; color:var(--ink); margin-top:0.6rem; background:var(--card); border:1px solid var(--paper-line); border-radius:8px; padding:0.6rem 0.8rem;"></div>
-      <div style="font-size:0.7rem; color:var(--ink-soft); margin-top:0.5rem; text-align:center;">점선=지난작기(${lastTag}), 실선=이번작기(${thisTag})</div>
+      <div style="font-size:0.7rem; color:var(--ink-soft); margin-top:0.5rem; text-align:center;">그래프를 좌우로 밀거나 마우스 휠로 이동 · 날짜를 누르면 상세 조회<br>점선=지난작기(${lastTag}), 실선=이번작기(${thisTag})</div>
     </div>
   `).join('');
   getRegionNames().forEach(r => {
@@ -2108,8 +2279,111 @@ function getZoneTotals(region) {
     return { label, amt: Math.round(amt*100)/100 };
   });
 }
+// Read-only regional comparison; does not write records or settings.
+const RegionalComparison = (function createRegionalComparison(){
+ const counts={'상주':{2025:28000,2026:14100}};
+ const fmt=(n)=>n==null?'미기록':n.toLocaleString('ko-KR',{maximumFractionDigits:2});
+ const valid=n=>Number.isSafeInteger(Number(n))&&Number(n)>0;
+ const date=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+ const days=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
+ function daily(entries,region,year,today){
+  const totals=new Map();
+  for(const e of entries)if(e.region===region&&typeof e.date==='string'&&typeof e.amount==='number'&&Number.isFinite(e.amount)&&e.amount>=0)totals.set(e.date,(totals.get(e.date)||0)+e.amount);
+  const out=[];
+  for(let i=0;i<10;i++){const m=(i+8)%12+1,y=year+(m<9?1:0),p=y-1;
+   for(let d=1;d<=Math.max(days(y,m),days(p,m));d++){
+    if(date(y,m,d)>today)continue;
+    const a=d<=days(p,m)?date(p,m,d):null,b=d<=days(y,m)?date(y,m,d):null;
+    out.push({key:`${m}/${d}`,month:m,aDate:a,bDate:b,a:a?totals.get(a)??null:null,b:b?totals.get(b)??null:null});
+   }
+  }
+  return out;
+ }
+ function aggregate(raw,mode){
+  let a=0,b=0,na=0,nb=0,da=0,db=0;
+  const sum=(r,k)=>r.some(x=>x[k]!=null)?r.reduce((s,x)=>s+(x[k]??0),0):null;
+  const group=(r,key)=>({key,a:sum(r,'a'),b:sum(r,'b'),na:r.filter(x=>x.a!=null).length,nb:r.filter(x=>x.b!=null).length,da:r.filter(x=>x.aDate).length,db:r.filter(x=>x.bDate).length,aDate:r[0].aDate,bDate:r[0].bDate,endA:r.at(-1).aDate,endB:r.at(-1).bDate});
+  if(mode==='daily')return raw.map(r=>group([r],r.key));
+  if(mode==='cumulative')return raw.map(r=>{if(r.a!=null){a+=r.a;na++;}if(r.b!=null){b+=r.b;nb++;}if(r.aDate)da++;if(r.bDate)db++;return {...r,a:na?a:null,b:nb?b:null,na,nb,da,db};});
+  if(mode==='average')return raw.map((r,i)=>{const w=raw.slice(Math.max(0,i-7),i+1);const wa=w.filter(x=>x.aDate).slice(-7),wb=w.filter(x=>x.bDate).slice(-7);const x=group([r],r.key);return {...x,a:r.aDate&&wa.length===7&&wa.every(x=>x.a!=null)?sum(wa,'a')/7:null,b:r.bDate&&wb.length===7&&wb.every(x=>x.b!=null)?sum(wb,'b')/7:null,na:wa.filter(x=>x.a!=null).length,nb:wb.filter(x=>x.b!=null).length,da:7,db:7};});
+  const groups=[];raw.forEach((r,i)=>{if(!groups.length||(mode==='weekly'?i%7===0:groups.at(-1)[0].month!==r.month))groups.push([]);groups.at(-1).push(r);});
+  return groups.map(g=>group(g,mode==='monthly'?`${g[0].month}월`:`${g[0].key}~${g.at(-1).key}`));
+ }
+ function values(r,mode,p,n){
+  const scale=(v,f)=>v==null?null:v*f;
+  if(mode==='adjusted')return [valid(p)&&valid(n)?scale(r.a,Number(n)/Number(p)):null,r.b];
+  if(mode==='perPlant')return [valid(p)?scale(r.a,1000/Number(p)):null,valid(n)?scale(r.b,1000/Number(n)):null];
+  return [r.a,r.b];
+ }
+ const stateByRegion=new Map();
+ function mount(root,{entries,zones,zoneCounts,regions,year,today}){
+  root.replaceChildren();
+  const el=(tag,text,parent)=>{const x=document.createElement(tag);if(text!=null)x.textContent=text;if(parent)parent.append(x);return x;};
+  const options=(select,items)=>{for(const [v,t] of items){const o=el('option',t,select);o.value=v;}};
+  const button=(parent,t,fn)=>{const b=el('button',t,parent);b.type='button';b.addEventListener('click',fn);return b;};
+  for(const region of regions){
+   const section=el('div',null,root);section.className='stat-section';el('h2',`${region} — 작기별 전체 수확량 비교`,section);
+   const card=el('div',null,section);card.className='stat-card-box hc-card';
+   const key=`${region}|${year}`,old=counts[region]?.[year-1],now=counts[region]?.[year];
+   const st=stateByRegion.get(key)||{mode:old&&now?'adjusted':'actual',group:'cumulative',old:old??'',now:now??'',size:30,end:null};stateByRegion.set(key,st);
+   const controls=el('div',null,card);controls.className='hc-controls';
+   const mode=el('select',null,controls);mode.setAttribute('aria-label','비교 기준');options(mode,[['actual','실제 수확량'],['adjusted','재배 주수 보정'],['perPlant','주당 수확량']]);mode.value=st.mode;
+   const group=el('select',null,controls);group.setAttribute('aria-label','집계 방식');options(group,[['daily','일별'],['weekly','7일 합계'],['monthly','월별'],['cumulative','누적'],['average','7일 이동평균']]);group.value=st.group;
+   const inputs=el('div',null,card);inputs.className='hc-controls';
+   const countInput=(label,v,y)=>{const l=el('label',label,inputs),i=el('input',null,l);i.type='number';i.min=1;i.step=1;i.value=v;const names=[...new Set([...zones.filter(z=>z.region===region).map(z=>z.name),...entries.filter(e=>e.region===region&&e.date>=date(y,9,1)&&e.date<=date(y+1,6,30)).map(e=>e.zone)])];const all=names.length&&names.every(n=>valid(zoneCounts[`${n}|${y}`]));i.placeholder=all?`구역합 ${names.reduce((s,n)=>s+Number(zoneCounts[`${n}|${y}`]),0)} (확인)`:'주수 직접 입력';return i;};
+   const p=countInput(`${year-1}~${year} 작기 주수`,st.old,year-1),n=countInput(`${year}~${year+1} 작기 주수`,st.now,year);
+   const info=el('div',null,card);info.className='hc-note';
+   const tools=el('div',null,card);tools.className='hc-controls';
+   let rows=[],size=0,start=0,selected=0;
+   const raw=daily(entries,region,year,today);
+   button(tools,'− 축소',()=>zoom(1.5));button(tools,'＋ 확대',()=>zoom(.67));button(tools,'전체 기간',()=>{size=rows.length;start=0;selected=Math.max(0,size-1);paint();});
+   const range=el('div',null,card);range.className='hc-note';
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 360 230');svg.setAttribute('role','img');svg.setAttribute('aria-label','작기별 수확량 비교');svg.classList.add('hc-plot');card.append(svg);
+   const slider=el('input',null,card);slider.type='range';slider.min=0;slider.step=1;slider.setAttribute('aria-label','기간 이동');slider.className='hc-slider';
+   const detail=el('div',null,card);detail.className='hc-detail';detail.setAttribute('aria-live','polite');
+   const note=el('div','점선: 지난 작기 · 실선: 이번 작기. 미기록은 0kg과 구분하며, 합계·누적은 기록된 수확량만 계산합니다. 이동평균은 7일 연속 기록이 있을 때만 표시합니다. 동일 월일까지 비교하며 주수 입력은 임시 적용됩니다.',card);note.className='hc-note';
+   function refresh(){rows=aggregate(raw,st.group);size=Math.min(rows.length,Math.max(1,st.size));start=Math.max(0,Math.min(rows.length-size,(st.end??rows.length)-size));selected=Math.max(0,start+size-1);paint();}
+   function zoom(factor,anchor=.5,base=size,baseStart=start){if(!rows.length)return;size=Math.min(rows.length,Math.max(Math.min(3,rows.length),Math.round(base*factor)));start=Math.max(0,Math.min(rows.length-size,Math.round(baseStart+anchor*(base-size))));selected=Math.max(start,Math.min(start+size-1,selected));paint();}
+   function paint(){
+    st.size=size;st.end=start+size;
+    const both=valid(st.old)&&valid(st.now);
+    info.textContent=(both?`이번 작기 재배 규모: ${fmt(Number(st.now)/Number(st.old)*100)}% · `:'')+(st.mode!=='actual'&&!both?'보정 비교에는 두 작기의 정확한 주수를 입력해 주세요. ':'')+'주수 변경은 이 화면에서만 적용됩니다.';
+    slider.max=Math.max(0,rows.length-size);slider.value=start;slider.disabled=rows.length<=size;
+    if(!size){svg.replaceChildren();range.textContent='비교 기간 없음';detail.textContent='기록 없음';return;}
+    const shown=rows.slice(start,start+size),unit=st.mode==='perPlant'?'g/주':'kg',vals=shown.map(r=>values(r,st.mode,st.old,st.now));
+    range.textContent=`${shown[0].key} ~ ${shown.at(-1).key} · ${size}/${rows.length} 구간`;
+    const max=Math.max(1,...vals.flat().filter(x=>x!=null)),x=i=>48+(size===1?142:i*284/(size-1)),y=v=>184-v/max*148;
+    const fragments=[];
+    for(let j=0;j<=4;j++){const v=max*j/4;fragments.push(`<line x1="48" y1="${y(v)}" x2="332" y2="${y(v)}" stroke="#d9cfbc" stroke-dasharray="3 3"/><text x="44" y="${y(v)+3}" font-size="9" text-anchor="end" fill="currentColor">${fmt(v)}</text>`);}
+    fragments.push(`<text x="8" y="15" font-size="9" fill="currentColor">${unit}</text><text x="48" y="16" font-size="10" fill="#65758b">${year-1}~${year}${st.mode==='adjusted'?' 환산':''}</text><text x="184" y="16" font-size="10" fill="#b64040">${year}~${year+1}</text>`);
+    [0,1].forEach(j=>{const color=j?'#b64040':'#65758b';let path='',pen=false;vals.forEach((v,i)=>{if(v[j]==null){pen=false;return;}path+=`${pen?'L':'M'}${x(i)} ${y(v[j])} `;pen=true;if(size<=35||vals[i-1]?.[j]==null||vals[i+1]?.[j]==null)fragments.push(`<circle cx="${x(i)}" cy="${y(v[j])}" r="2.2" fill="${color}"/>`);});fragments.push(`<path d="${path}" fill="none" stroke="${color}" stroke-width="2" ${j?'':'stroke-dasharray="5 3"'}/>`);});
+    const step=Math.max(1,Math.ceil(size/5));shown.forEach((r,i)=>{if(i===size-1||(i%step===0&&size-1-i>=step/2))fragments.push(`<text x="${x(i)}" y="202" font-size="${st.group==='weekly'?7:9}" text-anchor="middle" fill="currentColor">${r.key}</text>`);});
+    const si=Math.max(0,Math.min(size-1,selected-start));fragments.push(`<line x1="${x(si)}" x2="${x(si)}" y1="30" y2="184" stroke="#a38c5c" stroke-dasharray="3 3"/>`);svg.innerHTML=fragments.join('');
+    const r=shown[si],[a,b]=vals[si],delta=a!=null&&b!=null?b-a:null,pct=delta!=null&&a>0?delta/a*100:null;
+    const label=(v)=>v==null?'미기록/계산 불가':`${fmt(v)} ${unit}`;
+    detail.replaceChildren();el('strong',`${r.key} ${st.group==='cumulative'?'작기 누적':''}`,detail);
+    el('div',`지난 작기${st.mode==='adjusted'?'(환산)':''}: ${label(a)} / 이번 작기: ${label(b)}`,detail);
+    el('div',`차이: ${delta==null?'비교 불가':`${fmt(delta)} ${unit}`} · 증감률: ${pct==null?'비교 불가':`${pct>0?'+':''}${fmt(pct)}%`}`,detail);
+    el('div',`기록일수: 지난 ${r.na}/${r.da} · 이번 ${r.nb}/${r.db}`,detail);
+    if(st.mode==='adjusted')el('div',`지난 작기 실제 수확량: ${r.a==null?'미기록':fmt(r.a)+' kg'}`,detail);
+   }
+   mode.onchange=()=>{st.mode=mode.value;paint();};group.onchange=()=>{st.group=group.value;st.size=30;st.end=null;refresh();};p.oninput=()=>{st.old=p.value;paint();};n.oninput=()=>{st.now=n.value;paint();};slider.oninput=()=>{start=Number(slider.value);selected=start+size-1;paint();};
+   const pointers=new Map();let gesture=null;
+   const dist=()=>{const [a,b]=[...pointers.values()];return Math.hypot(a.x-b.x,a.y-b.y);};
+   const point=e=>({x:e.clientX,y:e.clientY});
+   const ratio=x=>{const box=svg.getBoundingClientRect();return Math.max(0,Math.min(1,((x-box.left)/box.width*360-48)/284));};
+   svg.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;pointers.set(e.pointerId,point(e));svg.setPointerCapture(e.pointerId);if(pointers.size===1)gesture={x:e.clientX,start,size,moved:false,pinch:false};else if(pointers.size===2){const [a,b]=[...pointers.values()];gesture={start,size,dist:Math.max(1,dist()),anchor:ratio((a.x+b.x)/2),moved:true,pinch:true};}});
+   svg.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId)||!gesture)return;pointers.set(e.pointerId,point(e));if(pointers.size===2&&gesture.pinch)zoom(gesture.dist/Math.max(1,dist()),gesture.anchor,gesture.size,gesture.start);else if(pointers.size===1&&!gesture.pinch){const dx=e.clientX-gesture.x;if(Math.abs(dx)>5)gesture.moved=true;if(gesture.moved){start=Math.max(0,Math.min(rows.length-size,gesture.start-Math.round(dx/(svg.getBoundingClientRect().width*284/360)*gesture.size)));selected=Math.max(start,Math.min(start+size-1,selected));paint();}}});
+   const end=(e,cancel)=>{if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);if(!cancel&&gesture&&!gesture.moved&&!gesture.pinch&&size){selected=start+Math.round(ratio(e.clientX)*(size-1));paint();}if(!pointers.size)gesture=null;};
+   svg.addEventListener('pointerup',e=>end(e,false));svg.addEventListener('pointercancel',e=>end(e,true));svg.addEventListener('lostpointercapture',e=>end(e,true));
+   refresh();
+  }
+ }
+ return {daily,aggregate,values,mount};
+})();
 function renderStats() {
   const fyLabel = getFarmYearLabel(new Date());
+  try { RegionalComparison.mount($('harvest-comparison-v1'), {entries,zones:zoneList,zoneCounts:zonePlantCountsByYear,regions:getRegionNames(),year:getFarmYearStart(new Date()).getFullYear(),today:fmtDate(new Date())}); } catch(e) { $('harvest-comparison-v1').textContent='지역 비교 그래프를 표시하지 못했어요. 기존 통계는 이용할 수 있어요.'; console.warn('Regional comparison failed',e); }
   renderRegionVarietyCharts(fyLabel);
   $('region-zone-charts').innerHTML = getRegionNames().map(r =>
     `<div class="stat-section"><h2>${escapeHtml(r)} — 구역별 누적 수확량 (${fyLabel})</h2><div class="stat-card-box" id="zone-chart-${escapeHtml(r)}"></div></div>`
@@ -2157,7 +2431,10 @@ function renderPeriodStats() {
   if (filtered.length === 0) { $('period-result').innerHTML = '<div class="empty">해당 기간에 기록이 없어요.</div>'; return; }
   const periodSeasonYear = getFarmYearStart(new Date(start)).getFullYear();
   const total = filtered.reduce((s,e) => s+e.amount, 0);
-  const regionCardsHtml = getRegionNames().map(r => {
+  const periodRegions = getRegionNames();
+  const preferredRegions = ['구미', '상주'];
+  const orderedRegions = [...preferredRegions.filter(r => periodRegions.includes(r)), ...periodRegions.filter(r => !preferredRegions.includes(r))];
+  const regionCardsHtml = orderedRegions.map(r => {
     const t = filtered.filter(e => e.region === r).reduce((s,e) => s+e.amount, 0);
     return `<div class="total-card"><div class="tl">${escapeHtml(r)}</div><div class="tv" style="color:${getRegionColor(r)};">${fmtKgCompact(t)}</div></div>`;
   }).join('');
@@ -2187,9 +2464,9 @@ function renderPeriodStats() {
     return `<div class="legend-row" style="flex-wrap:wrap;"><span class="legend-dot" style="background:${vn==='미지정'?'#B9B2A0':'var(--gold)'}"></span><span class="legend-name">🍓 ${escapeHtml(vn)}</span><span class="legend-val">${fmtKgCompact(amt)}</span><span style="flex-basis:100%; padding-left:18px; margin-top:-2px;">${fmtPerPlant(amt, plants)}</span></div>`;
   }).join('');
   $('period-result').innerHTML = `
-    <div class="totals" style="margin-bottom:0.6rem;">
-      <div class="total-card grand"><div class="tl">기간 전체 (${filtered.length}건)</div><div class="tv">${fmtKgCompact(total)}</div></div>
+    <div class="totals period-totals" style="margin-bottom:0.6rem;">
       ${regionCardsHtml}
+      <div class="total-card grand"><div class="tl">기간 전체 (${filtered.length}건)</div><div class="tv">${fmtKgCompact(total)}</div></div>
     </div>
     <div style="font-size:0.76rem; font-weight:700; color:var(--ink-soft); margin:0.7rem 0 0.2rem;">구역별</div>
     <div>${zoneRows}</div>
@@ -2238,8 +2515,9 @@ function render() {
   const filterActive = search !== '' || zoneFilter !== '전체' || varietyFilter !== '전체';
 
   if (entries.length === 0) {
-    $('status').textContent = '';
-    container.innerHTML = '<div class="empty">아직 기록이 없어요.<br>위 기록창에 수확량을 말하거나 적어보세요.</div>';
+    const ready = harvestWriteGuard.state().ready;
+    $('status').textContent = ready ? '' : '서버 기록 미확인';
+    container.innerHTML = ready ? '<div class="empty">아직 기록이 없어요.<br>위 기록창에 수확량을 말하거나 적어보세요.</div>' : '<div class="empty">서버 기록을 확인하지 못했어요. 상단 안내에 따라 다시 불러와 주세요.</div>';
     return;
   }
   if (filtered.length === 0) {
