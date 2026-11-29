@@ -30,6 +30,10 @@ CREATE TABLE harvest_v2_private.history (
   at timestamptz NOT NULL DEFAULT now()
 );
 REVOKE ALL ON ALL TABLES IN SCHEMA harvest_v2_private FROM PUBLIC, anon, authenticated;
+ALTER TABLE harvest_v2_private.allowed_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE harvest_v2_private.meta ENABLE ROW LEVEL SECURITY;
+ALTER TABLE harvest_v2_private.records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE harvest_v2_private.history ENABLE ROW LEVEL SECURITY;
 CREATE FUNCTION harvest_v2_private.valid_entry(p jsonb) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path='' AS $$
  SELECT COALESCE(jsonb_typeof(p)='object'
