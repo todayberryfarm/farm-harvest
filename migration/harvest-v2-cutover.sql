@@ -4,6 +4,19 @@
 -- and replace the two placeholders below. Never commit the real addresses.
 -- This transaction freezes only the old shared harvest-entries row.
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.app_storage IN SHARE ROW EXCLUSIVE MODE;
+-- Production backup checkpoint: 2026-11-29 19:44 KST.
+DO $$
+DECLARE src jsonb; n bigint; ids bigint; kg numeric; id_digest text;
+BEGIN
+ IF EXISTS (SELECT 1 FROM auth.users WHERE email IN ('harvest-test-a@example.com','harvest-test-b@example.com')) THEN RAISE EXCEPTION 'Production only: demo users detected'; END IF;
+ IF (SELECT count(*) FROM public.app_storage WHERE key='harvest-entries' AND shared IS TRUE)<>1 THEN RAISE EXCEPTION 'Unexpected legacy row count'; END IF;
+ SELECT (to_jsonb(value)#>>'{}')::jsonb INTO src FROM public.app_storage WHERE key='harvest-entries' AND shared IS TRUE;
+ IF jsonb_typeof(src) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'Unexpected backup format'; END IF;
+ SELECT count(*),count(DISTINCT e->>'id'),sum((e->>'amount')::numeric),md5(string_agg(e->>'id',chr(10) ORDER BY (e->>'id') COLLATE "C")) INTO n,ids,kg,id_digest FROM jsonb_array_elements(src) e;
+ IF n<>822 OR ids<>822 OR kg IS DISTINCT FROM 23710.95::numeric OR id_digest IS DISTINCT FROM '48dad91c71ea7601b85098465b9b19ff' THEN RAISE EXCEPTION 'Backup checkpoint mismatch; stop and make a fresh backup'; END IF;
+END $$;
 CREATE SCHEMA harvest_v2_private;
 REVOKE ALL ON SCHEMA harvest_v2_private FROM PUBLIC, anon, authenticated;
 CREATE TABLE harvest_v2_private.allowed_users (uid uuid PRIMARY KEY);
@@ -158,4 +171,7 @@ GRANT EXECUTE ON FUNCTION public.harvest_v2_apply(jsonb,text,bigint) TO authenti
 COMMIT;
 -- Original shared row remains intact; count verification before commit above.
 -- Do NOT disable the freeze trigger to roll back after any new v2 write.
-SELECT count(*) AS migrated_records FROM harvest_v2_private.records WHERE NOT deleted;
+SELECT count(*) AS migrated_records, count(DISTINCT id) AS unique_ids,
+ sum((payload->>'amount')::numeric) AS total_kg,
+ (SELECT count(*) FROM harvest_v2_private.allowed_users) AS allowed_users
+ FROM harvest_v2_private.records WHERE NOT deleted;
