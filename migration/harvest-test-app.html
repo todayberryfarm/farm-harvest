@@ -275,7 +275,7 @@ async function initAuthGate() {
   }else clearSbSession();
 }
 </script>
-<div class="version-banner">[테스트 전용] v2.4 · 가상 데이터 · 운영 기록 입력 금지</div>
+<div class="version-banner">[테스트 전용] v2.5 · 가상 데이터 · 운영 기록 입력 금지</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -297,7 +297,7 @@ async function initAuthGate() {
 
   <div id="panel-record">
     <div class="input-zone">
-      <div class="voice-hint">🎤 마이크 버튼을 누르고 말하면 자동으로 아래 칸에 입력돼요<br>예) "오늘 구미1 15킬로 수확했어" / "상주3 20킬로그램"</div>
+      <div class="voice-hint">🎤 마이크 버튼을 누르고 말하면 자동으로 아래 칸에 입력돼요<br>예) "오늘 구미1 15킬로 수확했어" / "상주3 20킬로그램"<br>아무것도 입력하지 않고 기록 버튼을 눌러도 직접 기록할 수 있어요.</div>
       <div class="type-row">
         <button type="button" id="mic-btn" class="mic-btn" style="display:none;"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg></button>
         <textarea id="type-input" placeholder="예: 오늘 구미7-1 12킬로"></textarea>
@@ -426,7 +426,7 @@ async function initAuthGate() {
     </div>
     <div class="cf-row">
       <label class="field-label">메모</label>
-      <input type="text" id="c-memo" placeholder="예: 오전에 수확">
+      <input type="text" id="c-memo" placeholder="필요할 때만 직접 입력 (선택)">
     </div>
     <div class="confirm-btns">
       <button class="btn-cancel" id="c-cancel">취소</button>
@@ -1073,21 +1073,7 @@ function parseVarietyInfo(text) {
   }
   return best;
 }
-function buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo, preferredRegion = '') {
-  let memo = text;
-  if (amountInfo && amountInfo.raw) memo = memo.replace(amountInfo.raw, ' ');
-  if (zoneInfo && zoneInfo.matched) memo = memo.replace(new RegExp(escapeRegex(zoneInfo.matched) + '(에서|에|은|는|도|구역)?'), ' ');
-  if (varietyInfo && varietyInfo.matched) memo = memo.replace(new RegExp(escapeRegex(varietyInfo.matched) + '(은|는|도|이|가)?'), ' ');
-  if (dateInfo && dateInfo.phrase) memo = memo.replace(new RegExp(escapeRegex(dateInfo.phrase) + '(도|는|은|에)?'), ' ');
-  // Remove one recognised, standalone region label, not arbitrary text in a note.
-  // If the recognised zone already consumed the region name, leave other mentions alone.
-  if (preferredRegion && !(zoneInfo?.matched || '').includes(preferredRegion)) {
-    const regionLabel = new RegExp('(^|[\\s,;:·])' + escapeRegex(preferredRegion) + '(?:에서는|에서|에는|에|은|는|도)?(?=$|[\\s,;:·.!?])');
-    memo = memo.replace(regionLabel, '$1');
-  }
-  memo = memo.replace(/수확(했어|했다|했음|했습니다)?/,'').replace(/땄어(요)?/,'').replace(/\s+/g,' ').trim();
-  return memo;
-}
+
 function escapeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 // ---------- 농장 용어 발음 보정 (한글 자모 단위 유사도, 농장일지와 동일한 방식) ----------
@@ -1191,8 +1177,7 @@ function switchTab(name) {
 // ---------- 직접 입력 ----------
 $('type-go').addEventListener('click', () => {
   const raw = $('type-input').value.trim();
-  if (!raw) return;
-  const { text: fixed, changed } = correctText(raw);
+  const { text: fixed, changed } = raw ? correctText(raw) : {text:'', changed:[]};
   openNewConfirm(fixed);
   if (changed.length) {
     $('c-correction-note').textContent = '🔤 이렇게 알아들었어요: ' + changed.join(', ');
@@ -1205,9 +1190,11 @@ $('type-go').addEventListener('click', () => {
 
 
 // ---------- 확인 카드 (신규/수정 공용) ----------
-function openNewConfirm(text) {
+function openNewConfirm(text = '') {
   editingId = null;
-  $('confirm-title').textContent = '이렇게 기록할까요?';
+  $('confirm-title').textContent = text.trim() ? '이렇게 기록할까요?' : '수확량 기록';
+  $('c-correction-note').style.display = 'none';
+  $('c-amount').style.borderColor = '';
   const dateInfo = parseDateInfo(text);
   const amountInfo = parseAmountInfo(text);
   const varietyInfo = parseVarietyInfo(text);
@@ -1218,10 +1205,12 @@ function openNewConfirm(text) {
   const choice = resolveConfirmZone(zoneText, parseZoneInfo(zoneText));
   const zoneInfo = choice.exact;
   $('c-date').value = dateInfo.date;
-  renderConfirmZoneSelect(choice.preferred, zoneInfo ? zoneInfo.zone.name : (choice.requireChoice ? '' : (getZoneNames()[0] || '')), choice.requireChoice);
+  // A blank or unrecognised zone must be explicitly selected, never guessed.
+  renderConfirmZoneSelect(choice.preferred, zoneInfo ? zoneInfo.zone.name : '', !zoneInfo);
   $('c-variety').value = varietyInfo ? varietyInfo.variety : '';
   $('c-amount').value = amountInfo.kg !== null ? amountInfo.kg : '';
-  $('c-memo').value = buildMemo(text, dateInfo, zoneInfo, amountInfo, varietyInfo, choice.preferred);
+  // Free text and speech are for structured fields only. Notes are opt-in.
+  $('c-memo').value = '';
   $('c-save').textContent = '장부에 기록';
   $('overlay').classList.add('show');
 }
