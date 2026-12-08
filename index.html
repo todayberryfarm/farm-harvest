@@ -128,6 +128,36 @@
   .pz-scroll .pz-svg { cursor:grab; user-select:none; -webkit-user-select:none; touch-action:pan-y; max-width:none; }
   .pz-scroll.pz-dragging .pz-svg, .pz-scroll.pz-dragging .pz-svg * { cursor:grabbing !important; }
   .pz-scroll .chart-daytap-multi { cursor:grab !important; }
+
+  /* Independent harvest calculator */
+  .type-row #harvest-calc-open { flex:0 0 49px; padding:.35rem .25rem; background:var(--card); border:1.5px solid var(--paper-line); color:var(--ink); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; font-size:.66rem; }
+  #harvest-calc-open svg { width:23px; height:23px; }
+  #harvest-calc-overlay { z-index:60; }
+  #harvest-calc-overlay .confirm-card { max-height:92vh; max-height:92dvh; padding:1rem 1rem max(1rem,env(safe-area-inset-bottom)); }
+  .hc-calc-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+  .hc-calc-head button, .hc-calc-key, .hc-calc-small { font:inherit; border:1px solid var(--paper-line); background:var(--card); color:var(--ink); border-radius:8px; cursor:pointer; }
+  .hc-calc-head button { min-height:42px; min-width:44px; }
+  .hc-calc-display { background:var(--paper); border-radius:8px; padding:.5rem .7rem; margin:.6rem 0; text-align:right; }
+  #hc-calc-expr { font-size:1rem; min-height:1.5em; overflow-wrap:anywhere; }
+  #hc-calc-gross { font-size:1.25rem; font-weight:700; }
+  .hc-calc-keys { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.35rem; }
+  .hc-calc-key { min-height:44px; font-size:1.2rem; font-weight:700; }
+  .hc-calc-key[data-hc-key="+"] { background:var(--gold); border-color:var(--gold); }
+  .hc-calc-boxes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; margin:.65rem 0; }
+  .hc-calc-boxes label, .hc-calc-settings label { display:block; font-size:.8rem; font-weight:700; }
+  .hc-calc-boxes small { display:block; color:var(--ink-soft); font-size:.72rem; }
+  .hc-calc-count { display:flex; gap:.25rem; align-items:center; margin-top:.3rem; }
+  .hc-calc-count button { flex:0 0 38px; min-height:42px; font-size:1.2rem; }
+  .hc-calc-count input, .hc-calc-settings input { min-width:0; width:100%; font:inherit; font-size:16px; text-align:center; min-height:42px; padding:.2rem; background:#fff; color:var(--ink); border:1px solid var(--paper-line); border-radius:7px; }
+  .hc-calc-settings { margin:.5rem 0; font-size:.8rem; }
+  .hc-calc-settings summary { cursor:pointer; color:var(--leaf); font-weight:700; padding:.35rem 0; }
+  .hc-calc-settings-grid { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .hc-calc-result { border-top:1px solid var(--paper-line); padding-top:.5rem; margin-top:.5rem; }
+  .hc-calc-result div { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.85rem; }
+  #hc-calc-net { font-size:1.5rem; font-weight:900; color:var(--leaf); }
+  #hc-calc-msg { min-height:1.3em; color:var(--berry); font-size:.75rem; margin:.25rem 0; }
+  #hc-calc-apply:disabled { opacity:.45; cursor:not-allowed; }
+  @media(max-width:360px){ .hc-calc-count button { flex-basis:30px; } .type-row #harvest-calc-open { flex-basis:44px; } }
 </style>
 </head>
 <body>
@@ -326,7 +356,7 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-12-05-storage-v2.5 (직접 입력 · 메모 개선)</div>
+<div class="version-banner">버전 v2026-12-08-calculator-test (독립 계산기 테스트)</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -353,6 +383,7 @@ async function initAuthGate() {
         <button type="button" id="mic-btn" class="mic-btn" style="display:none;"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg></button>
         <textarea id="type-input" placeholder="예: 오늘 구미7-1 12킬로"></textarea>
         <button id="type-go">기록</button>
+        <button type="button" id="harvest-calc-open" aria-label="수확량 계산기 열기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>계산기</button>
       </div>
     </div>
 
@@ -483,6 +514,25 @@ async function initAuthGate() {
       <button class="btn-cancel" id="c-cancel">취소</button>
       <button class="btn-save" id="c-save">장부에 기록</button>
     </div>
+  </div>
+</div>
+
+
+<div class="overlay" id="harvest-calc-overlay" role="dialog" aria-modal="true" aria-labelledby="hc-calc-title">
+  <div class="confirm-card">
+    <div class="hc-calc-head"><h3 id="hc-calc-title">수확량 계산기</h3><button type="button" id="hc-calc-close" aria-label="계산기 닫기">✕</button></div>
+    <div class="hc-calc-display"><div id="hc-calc-expr">0</div><div id="hc-calc-gross">0 kg</div></div>
+    <div class="hc-calc-keys"><button class="hc-calc-key" type="button" data-hc-key="7">7</button><button class="hc-calc-key" type="button" data-hc-key="8">8</button><button class="hc-calc-key" type="button" data-hc-key="9">9</button><button class="hc-calc-key" type="button" data-hc-key="⌫" aria-label="한 글자 지우기">⌫</button><button class="hc-calc-key" type="button" data-hc-key="4">4</button><button class="hc-calc-key" type="button" data-hc-key="5">5</button><button class="hc-calc-key" type="button" data-hc-key="6">6</button><button class="hc-calc-key" type="button" data-hc-key="+">+</button><button class="hc-calc-key" type="button" data-hc-key="1">1</button><button class="hc-calc-key" type="button" data-hc-key="2">2</button><button class="hc-calc-key" type="button" data-hc-key="3">3</button><button class="hc-calc-key" type="button" data-hc-key=".">.</button><button class="hc-calc-key" type="button" data-hc-key="0">0</button><button class="hc-calc-key" type="button" data-hc-key="00">00</button><button class="hc-calc-key" type="button" data-hc-key="C" style="grid-column:span 2" aria-label="측정 무게 지우기">C</button></div>
+    <div class="hc-calc-boxes">
+      <div><label for="hc-calc-count-a">상자 A <small id="hc-calc-label-a">무게 미설정</small></label><div class="hc-calc-count"><button type="button" class="hc-calc-small" data-hc-count="a" data-hc-delta="-1" aria-label="상자 A 한 개 빼기">−</button><input id="hc-calc-count-a" type="number" inputmode="numeric" min="0" step="1" value="0"><button type="button" class="hc-calc-small" data-hc-count="a" data-hc-delta="1" aria-label="상자 A 한 개 더하기">+</button></div></div><div><label for="hc-calc-count-b">상자 B <small id="hc-calc-label-b">무게 미설정</small></label><div class="hc-calc-count"><button type="button" class="hc-calc-small" data-hc-count="b" data-hc-delta="-1" aria-label="상자 B 한 개 빼기">−</button><input id="hc-calc-count-b" type="number" inputmode="numeric" min="0" step="1" value="0"><button type="button" class="hc-calc-small" data-hc-count="b" data-hc-delta="1" aria-label="상자 B 한 개 더하기">+</button></div></div>
+    </div>
+    <details class="hc-calc-settings" id="hc-calc-settings"><summary>상자 무게 설정 (g)</summary><div class="hc-calc-settings-grid">
+      <label>빈 상자 A<input id="hc-calc-weight-a" type="number" inputmode="numeric" min="1" step="1" placeholder="g"></label>
+      <label>빈 상자 B<input id="hc-calc-weight-b" type="number" inputmode="numeric" min="1" step="1" placeholder="g"></label>
+    </div><small>이 기기에 자동 저장됩니다.</small></details>
+    <div class="hc-calc-result"><div><span>상자 무게 차감</span><strong id="hc-calc-tare">0 kg</strong></div><div><span>실제 수확량</span><strong id="hc-calc-net" aria-live="polite">0 kg</strong></div></div>
+    <p id="hc-calc-msg" role="status"></p>
+    <div class="confirm-btns"><button type="button" class="btn-cancel" id="hc-calc-reset">초기화</button><button type="button" class="btn-save" id="hc-calc-apply" disabled>기록으로 가져오기</button></div>
   </div>
 </div>
 
@@ -2620,5 +2670,82 @@ async function startApp() {
 }
 initAuthGate();
 </script>
+
+<script>
+(function(){
+  "use strict";
+  const get=id=>document.getElementById(id);
+  const overlay=get("harvest-calc-overlay"), open=get("harvest-calc-open");
+  const ids=["a","b"], counts=ids.map(id=>get("hc-calc-count-"+id)), weights=ids.map(id=>get("hc-calc-weight-"+id));
+  let expr="", result=null;
+  const storageKey="todayberry.harvest.calculator.tare.v1";
+  const calculate=function calculate(expr,counts,weights){
+  const whole=/^\d+(?:\.\d{1,3})?(?:\+\d+(?:\.\d{1,3})?)*$/;
+  const prefix=expr.replace(/[+.]$/,"");
+  const validExpr=whole.test(expr);
+  const parts=whole.test(prefix)?prefix.split("+"):[];
+  const gross=parts.reduce((sum,p)=>{const [w,f=""]=p.split(".");return sum+Number(w)*1000+Number((f+"000").slice(0,3));},0);
+  if(!Number.isSafeInteger(gross))return {gross:null,tare:null,net:null,valid:false,msg:"측정 무게가 너무 큽니다."};
+  let tare=0;
+  for(let i=0;i<2;i++){
+    const c=counts[i]===""?0:Number(counts[i]);
+    if(!Number.isSafeInteger(c)||c<0)return {gross,tare:null,net:null,valid:false,msg:"상자 개수는 0 이상의 정수로 입력해 주세요."};
+    if(c===0)continue;
+    const w=Number(weights[i]);
+    if(!Number.isSafeInteger(w)||w<=0)return {gross,tare:null,net:null,valid:false,msg:"사용한 상자의 빈 무게를 설정해 주세요."};
+    tare+=c*w;
+  }
+  if(!Number.isSafeInteger(tare))return {gross,tare:null,net:null,valid:false,msg:"상자 무게가 너무 큽니다."};
+  const net=gross-tare;
+  return {gross,tare,net,valid:validExpr&&net>0,msg:net<0?"상자 무게가 측정 무게보다 큽니다.":""};
+};
+  const fmt=n=>n===null?"—":(n/1000).toLocaleString("ko-KR",{maximumFractionDigits:3})+" kg";
+  try{
+    const stored=JSON.parse(localStorage.getItem(storageKey)||"[]");
+    if(Array.isArray(stored)) weights.forEach((el,i)=>{const v=Number(stored[i]);if(Number.isSafeInteger(v)&&v>0)el.value=String(v);});
+  }catch(e){}
+  function render(){
+    result=calculate(expr,counts.map(el=>el.value),weights.map(el=>el.value));
+    get("hc-calc-expr").textContent=expr||"0";
+    get("hc-calc-gross").textContent=fmt(result.gross);
+    get("hc-calc-tare").textContent=result.tare===null?"—":"− "+fmt(result.tare);
+    get("hc-calc-net").textContent=fmt(result.net);
+    get("hc-calc-msg").textContent=result.msg;
+    get("hc-calc-apply").disabled=!result.valid;
+    weights.forEach((el,i)=>{const w=Number(el.value);get("hc-calc-label-"+ids[i]).textContent=Number.isSafeInteger(w)&&w>0?w+"g / 개":"무게 미설정";});
+  }
+  function close(restore=true){overlay.classList.remove("show");if(restore)open.focus();}
+  open.addEventListener("click",()=>{overlay.classList.add("show");render();get("hc-calc-close").focus();});
+  get("hc-calc-close").addEventListener("click",()=>close());
+  overlay.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();close();}});
+  overlay.querySelectorAll("[data-hc-key]").forEach(btn=>btn.addEventListener("click",()=>{
+    const k=btn.dataset.hcKey;
+    if(k==="C")expr="";
+    else if(k==="⌫")expr=expr.slice(0,-1);
+    else if(k==="+"){if(/^\d+(?:\.\d{1,3})?(?:\+\d+(?:\.\d{1,3})?)*$/.test(expr))expr+="+";}
+    else if(k==="."){const last=expr.split("+").pop();if(!last.includes("."))expr+=last?".":"0.";}
+    else if(expr.length<180){const last=expr.split("+").pop();if(!last.includes(".")||last.split(".")[1].length+k.length<=3)expr+=k;}
+    render();
+  }));
+  overlay.querySelectorAll("[data-hc-count]").forEach(btn=>btn.addEventListener("click",()=>{
+    const el=counts[ids.indexOf(btn.dataset.hcCount)], n=Number(el.value);
+    el.value=String(Math.max(0,(Number.isSafeInteger(n)?n:0)+Number(btn.dataset.hcDelta)));render();
+  }));
+  counts.forEach(el=>el.addEventListener("input",()=>{render();if(result.tare===null&&result.msg.includes("빈 무게"))get("hc-calc-settings").open=true;}));
+  weights.forEach(el=>el.addEventListener("input",()=>{
+    if(weights.every(w=>w.value===""||(Number.isSafeInteger(Number(w.value))&&Number(w.value)>0))){
+      try{localStorage.setItem(storageKey,JSON.stringify(weights.map(w=>w.value)));}catch(e){}
+    }render();
+  }));
+  get("hc-calc-reset").addEventListener("click",()=>{expr="";counts.forEach(el=>el.value="0");render();});
+  get("hc-calc-apply").addEventListener("click",()=>{
+    render();if(!result.valid)return;
+    const kg=result.net/1000;
+    close(false);openNewConfirm("");get("c-amount").value=String(kg);
+  });
+  render();
+})();
+</script>
+
 </body>
 </html>
