@@ -38,10 +38,6 @@
   .type-row { display: flex; gap: 0.5rem; align-items: stretch; }
   .type-row textarea { flex: 1; border: 1.5px solid var(--paper-line); border-radius: 8px; padding: 0.7rem 0.8rem; font-size: 0.95rem; min-height: 66px; resize: vertical; line-height: 1.5; font-family: inherit; }
   .type-row button { border: none; background: var(--gold); color: var(--ink); border-radius: 10px; font-weight: 700; cursor: pointer; font-family: 'Noto Sans KR', sans-serif; font-size: 0.85rem; width: 54px; padding: 0; flex-shrink: 0; }
-  .mic-btn { border: none; background: var(--gold); color: var(--ink); border-radius: 10px; cursor: pointer; width: 54px; padding: 0.6rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-  .mic-btn svg { display: block; width: 100%; height: 100%; overflow: visible; }
-  .mic-btn.rec { background: var(--berry); color: #fff; animation: micpulse 1.1s infinite; }
-  @keyframes micpulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
 
   .overlay { display: none; position: fixed; inset: 0; background: rgba(36,56,46,0.45); align-items: flex-end; justify-content: center; z-index: 50; }
   .overlay.show { display: flex; }
@@ -357,7 +353,7 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-12-08-calculator-test (독립 계산기 테스트)</div>
+<div class="version-banner">버전 v2026-12-08-calculator-test2 (계산기 · 마이크 제거)</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -379,9 +375,8 @@ async function initAuthGate() {
 
   <div id="panel-record">
     <div class="input-zone">
-      <div class="voice-hint">🎤 마이크 버튼을 누르고 말하면 자동으로 아래 칸에 입력돼요<br>예) "오늘 구미1 15킬로 수확했어" / "상주3 20킬로그램"<br>아무것도 입력하지 않고 기록 버튼을 눌러도 직접 기록할 수 있어요.</div>
+      <div class="voice-hint">기록 버튼을 누르면 바로 기록할 수 있어요.</div>
       <div class="type-row">
-        <button type="button" id="mic-btn" class="mic-btn" style="display:none;"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z"/><path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg></button>
         <textarea id="type-input" placeholder="예: 오늘 구미7-1 12킬로"></textarea>
         <button id="type-go">기록</button>
         <button type="button" id="harvest-calc-open" aria-label="수확량 계산기 열기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 11h1m6 0h1m-8 4h1m6 0h1m-8 4h1m6 0h1"/></svg>계산기</button>
@@ -2557,7 +2552,7 @@ function render() {
   if (entries.length === 0) {
     const ready = harvestWriteGuard.state().ready;
     $('status').textContent = ready ? '' : '서버 기록 미확인';
-    container.innerHTML = ready ? '<div class="empty">아직 기록이 없어요.<br>위 기록창에 수확량을 말하거나 적어보세요.</div>' : '<div class="empty">서버 기록을 확인하지 못했어요. 상단 안내에 따라 다시 불러와 주세요.</div>';
+    container.innerHTML = ready ? '<div class="empty">아직 기록이 없어요.<br>위 기록 버튼을 눌러 수확량을 입력해 보세요.</div>' : '<div class="empty">서버 기록을 확인하지 못했어요. 상단 안내에 따라 다시 불러와 주세요.</div>';
     return;
   }
   if (filtered.length === 0) {
@@ -2595,66 +2590,6 @@ function render() {
   container.querySelectorAll('.edit-btn').forEach(btn => btn.addEventListener('click', () => openEditConfirm(btn.dataset.id)));
 }
 
-// ---------- 앱 내 마이크 버튼 (Web Speech API 지원 기기에서만 표시, 농장일지와 동일한 방식) ----------
-(function () {
-  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognitionCtor) return; // 미지원 기기는 기존 키보드 마이크 안내 그대로 사용
-  const micBtn = $('mic-btn');
-  const input = $('type-input');
-  micBtn.style.display = 'inline-block';
-  const recognition = new SpeechRecognitionCtor();
-  recognition.lang = 'ko-KR';
-  recognition.continuous = false;
-  recognition.interimResults = false;
-  recognition.maxAlternatives = 5;
-  let recording = false;
-  let baseText = '';
-  recognition.addEventListener('start', () => {
-    recording = true;
-    baseText = input.value ? input.value.trim() + ' ' : '';
-    micBtn.classList.add('rec');
-  });
-  function scoreAgainstFarmVocab(text, terms) {
-    const tokens = text.split(/\s+/).filter(t => t.length >= 2);
-    let score = 0;
-    tokens.forEach(tok => {
-      if (terms.includes(tok)) score += 2;
-      else if (findBestTermMatch(tok, terms)) score += 1;
-    });
-    return score;
-  }
-  recognition.addEventListener('result', (e) => {
-    const terms = getCorrectionTerms();
-    const transcript = Array.from(e.results).map(r => {
-      const alts = Array.from(r).map(alt => alt.transcript);
-      if (alts.length <= 1) return alts[0] || '';
-      let best = alts[0], bestScore = scoreAgainstFarmVocab(alts[0], terms);
-      for (let i = 1; i < alts.length; i++) {
-        const s = scoreAgainstFarmVocab(alts[i], terms);
-        if (s > bestScore) { bestScore = s; best = alts[i]; }
-      }
-      return best;
-    }).join('');
-    input.value = (baseText + transcript).trim();
-  });
-  recognition.addEventListener('end', () => {
-    recording = false;
-    micBtn.classList.remove('rec');
-  });
-  recognition.addEventListener('error', (e) => {
-    recording = false;
-    micBtn.classList.remove('rec');
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      showToast('❌ 마이크 권한을 허용해주셔야 써요.');
-    } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
-      showToast('❌ 음성 인식 중 오류가 났어요. 키보드 마이크를 써주세요.');
-    }
-  });
-  micBtn.addEventListener('click', () => {
-    if (recording) { recognition.stop(); return; }
-    try { recognition.start(); } catch (e) {}
-  });
-})();
 
 async function startApp() {
   await loadZones();
