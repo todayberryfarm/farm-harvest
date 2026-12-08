@@ -130,6 +130,7 @@
   .pz-scroll .chart-daytap-multi { cursor:grab !important; }
 
   /* Independent harvest calculator */
+  .type-row textarea { min-width:0; }
   .type-row #harvest-calc-open { flex:0 0 49px; padding:.35rem .25rem; background:var(--card); border:1.5px solid var(--paper-line); color:var(--ink); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.2rem; font-size:.66rem; }
   #harvest-calc-open svg { width:23px; height:23px; }
   #harvest-calc-overlay { z-index:60; }
@@ -2729,7 +2730,7 @@ initAuthGate();
   }));
   overlay.querySelectorAll("[data-hc-count]").forEach(btn=>btn.addEventListener("click",()=>{
     const el=counts[ids.indexOf(btn.dataset.hcCount)], n=Number(el.value);
-    el.value=String(Math.max(0,(Number.isSafeInteger(n)?n:0)+Number(btn.dataset.hcDelta)));render();
+    el.value=String(Math.max(0,(Number.isSafeInteger(n)?n:0)+Number(btn.dataset.hcDelta)));render();if(result.tare===null&&result.msg.includes("빈 무게"))get("hc-calc-settings").open=true;
   }));
   counts.forEach(el=>el.addEventListener("input",()=>{render();if(result.tare===null&&result.msg.includes("빈 무게"))get("hc-calc-settings").open=true;}));
   weights.forEach(el=>el.addEventListener("input",()=>{
