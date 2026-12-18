@@ -109,6 +109,24 @@
   .period-row input[type=date] { flex: 1 1 120px; min-width: 120px; border: 1.5px solid var(--paper-line); border-radius: 8px; padding: 0.55rem 0.6rem; font-size: 0.85rem; font-family: inherit; background: #fff; color: var(--ink); }
   .period-row span.tilde { color: var(--ink-soft); font-size: 0.8rem; }
   .period-row button { flex-shrink: 0; border: none; background: var(--gold); color: var(--ink); border-radius: 8px; padding: 0.55rem 1rem; font-weight: 700; cursor: pointer; font-family: 'Noto Sans KR', sans-serif; font-size: 0.85rem; }
+  .daily-harvest { margin: 1rem 0 1.1rem; }
+  .daily-harvest h3 { font-size: 0.9rem; margin: 0 0 0.3rem; }
+  .daily-harvest-note { margin: 0 0 0.55rem; font-size: 0.72rem; color: var(--ink-soft); line-height: 1.5; }
+  .daily-harvest-scroll { overflow-x: auto; border: 1px solid var(--paper-line); border-radius: 9px; }
+  .daily-harvest-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+  .daily-harvest-table th, .daily-harvest-table td { padding: 0.52rem 0.25rem; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--paper-line); }
+  .daily-harvest-table th:first-child, .daily-harvest-table td:first-child { text-align: left; padding-left: 0.45rem; }
+  .daily-harvest-table th:last-child, .daily-harvest-table td:last-child { padding-right: 0.45rem; }
+  .daily-harvest-table thead, .daily-harvest-table tfoot { background: var(--paper); }
+  .daily-harvest-table tfoot th, .daily-harvest-table tfoot td { font-weight: 800; border-bottom: none; }
+  .daily-harvest-table .daily-harvest-total { font-weight: 800; }
+  .daily-harvest-table .daily-harvest-missing { color: var(--ink-soft); }
+  .daily-harvest-date { color: var(--leaf); font: inherit; font-weight: 700; background: none; border: none; padding: 0.2rem 0; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .daily-harvest-table .daily-harvest-detail > td { text-align: left; white-space: normal; padding: 0.55rem 0.65rem; background: #FFF8EA; }
+  .daily-harvest-detail-title { display: flex; justify-content: space-between; gap: 0.5rem; font-weight: 800; margin: 0.45rem 0 0.28rem; }
+  .daily-harvest-detail-item { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; padding: 0.2rem 0; }
+  .daily-harvest-detail-item span:first-child { overflow-wrap: anywhere; white-space: normal; }
+  .daily-harvest-detail-item span:last-child { white-space: nowrap; }
   .version-banner { position: sticky; top: 0; z-index: 50; background: var(--ink); color: var(--paper); text-align: center; font-size: 0.68rem; padding: 0.25rem 0; letter-spacing: 0.02em; }
   .pw-gate { position: fixed; inset: 0; z-index: 9999; background: var(--paper); display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
   .pw-gate.hide { display: none; }
@@ -353,7 +371,7 @@ async function initAuthGate() {
   }
 }
 </script>
-<div class="version-banner">버전 v2026-12-11-delete-confirm (삭제 확인 · 계산기)</div>
+<div class="version-banner">버전 v2026-12-18-daily-harvest (일별 수확량)</div>
 <div id="harvest-safety-banner" role="alert" style="display:none;position:sticky;top:42px;z-index:47;background:#fff0e0;color:#8b2f24;padding:.55rem .7rem;border-bottom:1px solid #d19b76;font-size:.8rem;line-height:1.5;"><span id="harvest-safety-text"></span> <button type="button" id="harvest-safety-retry" style="font:inherit;padding:.3rem .6rem;border:1px solid #8b2f24;border-radius:6px;background:white;color:#8b2f24;">다시 불러오기</button></div>
 <div id="backup-status-bar" style="position:sticky; top:22px; z-index:48; background:#EFE9DA; color:#6B7267; text-align:center; font-size:0.68rem; padding:0.25rem 0.6rem; letter-spacing:0.01em;"></div>
 <div id="backup-reminder-banner" style="display:none; position:sticky; top:46px; z-index:49; background:#D9A441; color:#24382E; text-align:center; font-size:0.76rem; padding:0.5rem 0.7rem; font-weight:700; align-items:center; justify-content:center; gap:0.6rem; flex-wrap:wrap;">
@@ -2463,6 +2481,94 @@ function applyPeriodPreset(preset) {
 function $$(sel) { return Array.from(document.querySelectorAll(sel)); }
 $$('.preset-btn').forEach(btn => btn.addEventListener('click', () => applyPeriodPreset(btn.dataset.preset)));
 $('period-go').addEventListener('click', () => { $$('.preset-btn').forEach(b => b.classList.remove('active')); renderPeriodStats(); });
+// ---------- 일별 지역 수확량 (기간별 집계와 같은 데이터, 읽기 전용) ----------
+function buildDailyHarvestSummary(filtered, configuredRegions) {
+  const regionOf = e => e.region || '지역 미지정';
+  const allRegions = [...new Set([...configuredRegions, ...filtered.map(regionOf)])];
+  const preferred = ['구미', '상주'];
+  const regions = [...preferred.filter(r => allRegions.includes(r)), ...allRegions.filter(r => !preferred.includes(r))];
+  const days = new Map();
+  const sums = new Map();
+  let total = 0;
+  for (const e of filtered) {
+    const region = regionOf(e);
+    if (!days.has(e.date)) days.set(e.date, { date: e.date, totals: new Map(), total: 0, groups: new Map() });
+    const day = days.get(e.date);
+    day.totals.set(region, (day.totals.get(region) ?? 0) + e.amount);
+    day.total += e.amount;
+    sums.set(region, (sums.get(region) ?? 0) + e.amount);
+    total += e.amount;
+    if (!day.groups.has(region)) day.groups.set(region, new Map());
+    const groups = day.groups.get(region);
+    const zone = e.zone || '구역 미지정', variety = e.variety || '품종 미지정';
+    const key = JSON.stringify([zone, variety]);
+    if (!groups.has(key)) groups.set(key, { zone, variety, amount: 0, count: 0 });
+    const group = groups.get(key);
+    group.amount += e.amount;
+    group.count++;
+  }
+  return { regions, rows: [...days.values()].sort((a,b) => b.date.localeCompare(a.date)), sums, total };
+}
+function renderDailyHarvest(root, filtered, configuredRegions) {
+  const { regions, rows, sums, total } = buildDailyHarvestSummary(filtered, configuredRegions);
+  const num = n => n == null ? '—' : n.toLocaleString('ko-KR', { maximumFractionDigits: 3 });
+  const el = (tag, text, parent, cls) => {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (cls) node.className = cls;
+    if (parent) parent.append(node);
+    return node;
+  };
+  root.replaceChildren();
+  el('h3', '일별 수확량 (kg)', root);
+  el('p', '날짜를 누르면 구역·품종별 상세 내역이 열려요. — 는 미기록이며, 기록이 있는 날짜만 표시합니다.', root, 'daily-harvest-note');
+  const scroll = el('div', null, root, 'daily-harvest-scroll');
+  const table = el('table', null, scroll, 'daily-harvest-table');
+  table.setAttribute('aria-label', '일별 지역별 수확량 (kg)');
+  const header = el('tr', null, el('thead', null, table));
+  for (const name of ['날짜', ...regions, '합계']) el('th', name, header).scope = 'col';
+  const body = el('tbody', null, table);
+  const cell = (parent, amount, isTotal = false) => el('td', num(amount), parent, isTotal ? 'daily-harvest-total' : amount == null ? 'daily-harvest-missing' : '');
+  rows.forEach((day, i) => {
+    const row = el('tr', null, body);
+    const dateCell = el('th', null, row);
+    dateCell.scope = 'row';
+    const button = el('button', day.date, dateCell, 'daily-harvest-date');
+    button.type = 'button';
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', 'daily-harvest-detail-' + i);
+    regions.forEach(region => cell(row, day.totals.get(region)));
+    cell(row, day.total, true);
+    const detail = el('tr', null, body, 'daily-harvest-detail');
+    detail.id = 'daily-harvest-detail-' + i;
+    detail.hidden = true;
+    const td = el('td', null, detail);
+    td.colSpan = regions.length + 2;
+    button.addEventListener('click', () => {
+      const isOpen = detail.hidden;
+      detail.hidden = !isOpen;
+      button.setAttribute('aria-expanded', String(isOpen));
+      if (!isOpen || td.childElementCount) return;
+      for (const region of regions) {
+        const groups = day.groups.get(region);
+        if (!groups) continue;
+        const heading = el('div', null, td, 'daily-harvest-detail-title');
+        el('span', region, heading);
+        el('span', num(day.totals.get(region)) + ' kg', heading);
+        const items = [...groups.values()].sort((a,b) => a.zone.localeCompare(b.zone, 'ko', { numeric: true }) || a.variety.localeCompare(b.variety, 'ko'));
+        for (const item of items) {
+          const line = el('div', null, td, 'daily-harvest-detail-item');
+          el('span', item.zone + ' · ' + item.variety + (item.count > 1 ? ' (' + item.count + '건)' : ''), line);
+          el('span', num(item.amount) + ' kg', line);
+        }
+      }
+    });
+  });
+  const footer = el('tr', null, el('tfoot', null, table));
+  el('th', '기간 합계', footer).scope = 'row';
+  regions.forEach(region => cell(footer, sums.get(region)));
+  cell(footer, total, true);
+}
 function renderPeriodStats() {
   const start = $('period-start').value;
   const end = $('period-end').value;
@@ -2509,11 +2615,18 @@ function renderPeriodStats() {
       ${regionCardsHtml}
       <div class="total-card grand"><div class="tl">기간 전체 (${filtered.length}건)</div><div class="tv">${fmtKgCompact(total)}</div></div>
     </div>
+    <div class="daily-harvest" id="daily-harvest-result"></div>
     <div style="font-size:0.76rem; font-weight:700; color:var(--ink-soft); margin:0.7rem 0 0.2rem;">구역별</div>
     <div>${zoneRows}</div>
     <div style="font-size:0.76rem; font-weight:700; color:var(--ink-soft); margin:0.9rem 0 0.2rem;">품종별</div>
     <div>${varietyRows}</div>
   `;
+  try {
+    renderDailyHarvest($('daily-harvest-result'), filtered, periodRegions);
+  } catch (err) {
+    $('daily-harvest-result').textContent = '일별 표를 표시하지 못했어요. 기존 기간별 집계는 이용할 수 있어요.';
+    console.warn('Daily harvest summary failed', err);
+  }
 }
 
 // ---------- 렌더 (기록 목록 + 합계) ----------
